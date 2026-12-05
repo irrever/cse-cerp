@@ -88,8 +88,23 @@ function semerDemo() {
   ecrireDemo(d);
   return d;
 }
-const lireDemo = () => JSON.parse(localStorage.getItem(CLE_DEMO) || 'null') || semerDemo();
-const ecrireDemo = (d) => localStorage.setItem(CLE_DEMO, JSON.stringify(d));
+// Stockage de la démonstration : le navigateur si disponible, sinon la mémoire de la page.
+// Certaines visionneuses bloquent localStorage : l'application reste utilisable dans tous les cas.
+const memoireDemo = new Map();
+const stockage = (() => {
+  try {
+    localStorage.setItem('test-' + CLE_DEMO, '1');
+    localStorage.removeItem('test-' + CLE_DEMO);
+    return localStorage;
+  } catch (_) {
+    return {
+      getItem: (cle) => (memoireDemo.has(cle) ? memoireDemo.get(cle) : null),
+      setItem: (cle, valeur) => { memoireDemo.set(cle, String(valeur)); },
+    };
+  }
+})();
+const lireDemo = () => JSON.parse(stockage.getItem(CLE_DEMO) || 'null') || semerDemo();
+const ecrireDemo = (d) => stockage.setItem(CLE_DEMO, JSON.stringify(d));
 
 function apiDemo() {
   const trouver = (d, id) => d.membres.find((m) => m.id === id);
@@ -727,7 +742,12 @@ document.addEventListener('click', async (ev) => {
         await afficherOnglet();
         break;
       case 'supprimer':
-        if (!confirm('Supprimer définitivement cet élément ?')) break;
+        // Confirmation dans la page (confirm() est bloqué dans certaines visionneuses).
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer la suppression';
+          break;
+        }
         await etat.api.supprimer(table, id);
         flash('Supprimé.');
         await afficherOnglet();
@@ -745,7 +765,12 @@ document.addEventListener('click', async (ev) => {
         break;
       }
       case 'supprimer-membre':
-        if (!confirm('Supprimer définitivement cette personne et son accès ?')) break;
+        // Même confirmation dans la page que pour les contenus.
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer';
+          break;
+        }
         await etat.api.supprimerMembre(id);
         flash('Personne supprimée.');
         await afficherOnglet();

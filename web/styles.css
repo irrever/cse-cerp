@@ -1,0 +1,146 @@
+:root {
+  --bleu: #1f3a5f;
+  --bleu-clair: #e8eef7;
+  --gris: #5b6470;
+  --fond: #f4f6f9;
+  --blanc: #ffffff;
+  --rouge: #b42318;
+  --rouge-clair: #fde8e6;
+  --vert: #067647;
+  --vert-clair: #e7f6ee;
+  --ambre: #fef0c7;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--fond); color: #1c2430; }
+
+body {
+  font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1, h2 { line-height: 1.25; }
+
+#app { max-width: 620px; min-height: 100vh; margin: 0 auto; padding-bottom: 88px; }
+
+/* En-tête */
+.entete {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 14px) 16px 14px;
+  background: var(--bleu); color: #fff;
+}
+.entete h1 { margin: 0; font-size: 19px; }
+.entete small { font-size: 14px; opacity: .85; }
+
+.contenu { padding: 16px; }
+
+/* Navigation basse */
+.onglets {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  max-width: 620px; margin: 0 auto;
+  display: flex; background: var(--blanc);
+  border-top: 1px solid #d9dee6;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.onglets button {
+  flex: 1; min-height: 56px; border: 0; background: none;
+  font: inherit; font-size: 14px; color: var(--gris); cursor: pointer;
+}
+.onglets button[aria-current="page"] {
+  color: var(--bleu); font-weight: 700;
+  box-shadow: inset 0 3px 0 var(--bleu);
+}
+
+/* Cartes de contenu */
+.carte {
+  background: var(--blanc); border-radius: 14px; padding: 16px; margin-bottom: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+}
+.carte img { display: block; width: 100%; height: auto; border-radius: 10px; margin-bottom: 12px; }
+.carte h2 { margin: 4px 0 6px; font-size: 18px; }
+.carte p { margin: 6px 0; }
+
+.meta { font-size: 14px; color: var(--gris); }
+.partenaire { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); }
+
+.badge {
+  display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px;
+  background: var(--ambre); color: #7a4d00; font-size: 12px; vertical-align: middle;
+}
+
+.bloc { margin-bottom: 28px; }
+.bloc h2 { margin: 0 0 12px; font-size: 19px; }
+
+/* Boutons et actions */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px;
+  background: var(--bleu); color: #fff; font: inherit; font-weight: 600;
+  text-decoration: none; cursor: pointer;
+}
+.btn.secondaire { background: var(--bleu-clair); color: var(--bleu); }
+.btn.danger { background: var(--rouge-clair); color: var(--rouge); }
+.btn.petit { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.actions.marge { margin-top: 10px; }
+
+/* Formulaires */
+.formulaire { display: grid; gap: 14px; }
+.formulaire label { display: grid; gap: 6px; font-size: 15px; font-weight: 600; }
+.formulaire .case { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+.formulaire .case input { width: auto; }
+
+input, textarea, select {
+  font: inherit; width: 100%; padding: 12px;
+  border: 1px solid #c3ccd8; border-radius: 10px; background: #fff; color: inherit;
+}
+textarea { min-height: 96px; resize: vertical; }
+select { width: auto; padding: 8px; }
+
+.message { margin: 0; }
+.message.erreur, .erreur { color: var(--rouge); background: var(--rouge-clair); padding: 10px 12px; border-radius: 10px; }
+.succes { color: var(--vert); background: var(--vert-clair); padding: 10px 12px; border-radius: 10px; }
+.muet { color: var(--gris); }
+
+.bandeau-demo {
+  background: var(--ambre); color: #5c3b00;
+  padding: 8px 16px; font-size: 14px; text-align: center;
+}
+
+/* Écrans de connexion */
+.connexion {
+  display: grid; align-content: center; gap: 16px;
+  min-height: 100vh; max-width: 420px; margin: 0 auto; padding: 24px;
+}
+.connexion h1 { margin: 0; font-size: 28px; color: var(--bleu); }
+
+/* Tableau des personnes */
+.tableau { overflow-x: auto; background: var(--blanc); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eef1f5; vertical-align: middle; }
+th { font-size: 13px; color: var(--gris); background: #f7f9fc; }
+
+/* Cartes à imprimer : format carte de crédit (85,6 × 54 mm) */
+.zone-cartes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.carte-imprimable {
+  width: 85.6mm; height: 54mm; padding: 4mm;
+  display: flex; flex-direction: column; justify-content: space-between;
+  overflow: hidden; background: #fff; color: #000;
+  border: 1px dashed #8a8f98; border-radius: 3mm; font-size: 10pt;
+}
+.carte-imprimable h3 { margin: 0; font-size: 11pt; color: var(--bleu); }
+.carte-imprimable .nom { font-size: 12pt; font-weight: 700; }
+.carte-imprimable .cle { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12pt; font-weight: 700; }
+.carte-imprimable small { font-size: 7.5pt; color: #333; }
+
+@media print {
+  .no-print { display: none !important; }
+  html, body { background: #fff; }
+  #app { max-width: none; padding: 0; }
+  .zone-cartes { gap: 5mm; margin: 0; }
+  .carte-imprimable { border: 0.2mm solid #777; break-inside: avoid; }
+}

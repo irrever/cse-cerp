@@ -1,0 +1,6 @@
+# Données nominatives et fichiers générés : ne jamais versionner
+*.csv
+sortie/
+.env
+node_modules/
+.DS_Store

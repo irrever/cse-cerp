@@ -10,6 +10,10 @@ const SUJETS = { droit_travail: 'Droit du travail', fiche_paie: 'Fiche de paie',
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ECHEC_CONNEXION = 'Nom, prénom ou code incorrect.';
 const REFUS_INSCRIPTION = 'Inscription impossible : vérifiez votre nom et votre prénom, ou demandez à un administrateur de vérifier la liste du personnel. Si vous avez déjà un compte, connectez-vous.';
+const MSG_DEJA_REPONDU = 'Cette question a déjà reçu une réponse.';
+const MSG_PIECE_TROP_GROSSE = 'La pièce jointe dépasse 5 Mo. Prenez une photo plus petite ou un PDF plus léger.';
+const PIECE_MAX = 5 * 1024 * 1024; // même limite que le bucket « pieces-jointes » de la base
+const PIECE_LARGEUR_MAX = 2000; // une photo est réduite à 2000 px avant envoi
 const app = document.getElementById('app');
 const etat = {
   api: null, membre: null, ecran: 'connexion', onglet: 'actus', filtre: '',
@@ -80,6 +84,26 @@ async function compresserImage(fichier, max = 1200) {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+// Pièce jointe d'une question : une photo (réduite, en JPEG) ou un PDF, 5 Mo au maximum.
+// Renvoie null quand aucun fichier n'est choisi.
+async function preparerPiece(fichier) {
+  if (!fichier || fichier.size === 0) return null;
+  const pdf = fichier.type === 'application/pdf' || (!fichier.type && /\.pdf$/i.test(fichier.name));
+  if (pdf) {
+    if (fichier.size > PIECE_MAX) throw new Error(MSG_PIECE_TROP_GROSSE);
+    return { fichier, type: 'application/pdf' };
+  }
+  if (!fichier.type.startsWith('image/')) throw new Error('Joignez une photo ou un fichier PDF.');
+  let photo;
+  try {
+    photo = await compresserImage(fichier, PIECE_LARGEUR_MAX);
+  } catch (_) {
+    throw new Error('Cette photo ne peut pas être lue. Essayez une autre photo, ou un PDF.');
+  }
+  if (photo.size > PIECE_MAX) throw new Error(MSG_PIECE_TROP_GROSSE);
+  return { fichier: photo, type: 'image/jpeg' };
 }
 
 // ---------- source 1 : démonstration (données fictives) ----------
@@ -252,6 +276,14 @@ function apiDemo() {
     },
     async media(fichier) { return enFichier(fichier); },
     async urlMedia(chemin) { return chemin || ''; },
+    // Pièce de la démonstration : rangée avec la question, elle devient une adresse ouvrable dans le navigateur.
+    async urlPiece(valeur) {
+      if (!valeur) return '';
+      const [entete, donnees] = valeur.split(',');
+      const type = entete.slice(5, entete.indexOf(';'));
+      const octets = Uint8Array.from(atob(donnees), (c) => c.charCodeAt(0));
+      return URL.createObjectURL(new Blob([octets], { type }));
+    },
 
     async membres() {
       const d = lireDemo();
@@ -361,19 +393,28 @@ function apiDemo() {
       q.traitee = true;
       ecrireDemo(d);
     },
-    async envoyerDemande(demande) {
+    async envoyerDemande(demande, piece) {
       const d = lireDemo();
       const m = exiger(d);
+      // La pièce est rangée avec la question, comme le reste de la démonstration.
+      const pieceJointe = piece ? await enFichier(piece.fichier) : null;
       d.demandes.push({
         ...demande,
         id: aleatoire(20).toLowerCase(),
         membre_id: m.id,
         auteur: `${m.prenom} ${m.nom}`,
+        piece_jointe: pieceJointe,
+        piece_type: piece ? piece.type : null,
         traitee: false,
         repondue: false,
         cree_le: new Date().toISOString(),
       });
-      ecrireDemo(d);
+      try {
+        ecrireDemo(d);
+      } catch (e) {
+        if (!piece) throw e;
+        throw new Error('Démonstration : le navigateur ne peut pas garder ce fichier. Essayez une photo plus petite.');
+      }
     },
     async changerTraitee(id, traitee) {
       const d = lireDemo();
@@ -424,6 +465,16 @@ function apiSupabase(sb) {
     let message = error.message;
     try { message = (await error.context.json()).erreur || message; } catch (_) { /* réponse non JSON */ }
     return message;
+  };
+
+  // Dépose la pièce dans le dossier de la personne connectée : la base vérifie que le dossier porte son identifiant.
+  const deposerPiece = async (piece) => {
+    const m = await moi();
+    const extension = piece.type === 'application/pdf' ? 'pdf' : 'jpg';
+    const chemin = `${m.id}/${aleatoire(20).toLowerCase()}.${extension}`;
+    const { error } = await sb.storage.from('pieces-jointes').upload(chemin, piece.fichier, { contentType: piece.type });
+    if (error) throw new Error('La pièce jointe n’a pas pu être envoyée. Réessayez, avec une photo plus petite ou un PDF plus léger.');
+    return chemin;
   };
 
   const fonction = async (action, corps = {}) => {
@@ -492,6 +543,11 @@ function apiSupabase(sb) {
       const { data, error } = await sb.storage.from('medias').createSignedUrl(chemin, 3600);
       return error ? '' : data.signedUrl;
     },
+    async urlPiece(chemin) {
+      if (!chemin) return '';
+      const { data, error } = await sb.storage.from('pieces-jointes').createSignedUrl(chemin, 3600);
+      return error ? '' : data.signedUrl;
+    },
 
     async membres() {
       const [{ data, error }, { data: designes, error: erreurDesignes }] = await Promise.all([
@@ -526,15 +582,30 @@ function apiSupabase(sb) {
       const { error } = await sb.rpc('repondre_demande', { p_demande: id, p_texte: texte });
       if (error) throw error;
     },
-    async envoyerDemande(demande) {
-      const { error } = await sb.from('demandes').insert(demande);
-      if (error) throw error;
+    async envoyerDemande(demande, piece) {
+      const chemin = piece ? await deposerPiece(piece) : null;
+      const { error } = await sb.from('demandes').insert({
+        ...demande,
+        ...(chemin ? { piece_jointe: chemin, piece_type: piece.type } : {}),
+      });
+      if (error) {
+        // La question n'est pas enregistrée : la pièce déposée est retirée.
+        if (chemin) await sb.storage.from('pieces-jointes').remove([chemin]);
+        throw error;
+      }
     },
     async changerTraitee(id, traitee) {
       const { error } = await sb.from('demandes').update({ traitee }).eq('id', id);
       if (error) throw error;
     },
     async supprimerDemande(id) {
+      // La pièce part avant la question : la personne désignée peut encore la lire pour la retirer.
+      const { data, error: erreurLecture } = await sb.from('demandes').select('piece_jointe').eq('id', id).maybeSingle();
+      if (erreurLecture) throw erreurLecture;
+      if (data?.piece_jointe) {
+        const { error: erreurPiece } = await sb.storage.from('pieces-jointes').remove([data.piece_jointe]);
+        if (erreurPiece) throw erreurPiece;
+      }
       const { error } = await sb.from('demandes').delete().eq('id', id);
       if (error) throw error;
     },
@@ -801,6 +872,7 @@ function ligne(table, x, libelle) {
 // Tout membre pose une question et retrouve ses réponses dans « Mes questions ».
 async function vueQuestions() {
   const mes = await etat.api.mesDemandes();
+  const liens = await Promise.all(mes.map(urlPieceDe));
   return `
     <section class="bloc">
       <h2>Poser une question</h2>
@@ -809,11 +881,28 @@ async function vueQuestions() {
     </section>
     <section class="bloc">
       <h2>Mes questions</h2>
-      ${mes.map(carteMaQuestion).join('') || '<p class="muet">Vous n’avez pas encore posé de question.</p>'}
+      ${mes.map((q, i) => carteMaQuestion(q, liens[i])).join('') || '<p class="muet">Vous n’avez pas encore posé de question.</p>'}
     </section>`;
 }
 
-function carteMaQuestion(q) {
+// Adresse temporaire d'une pièce jointe, pour l'afficher ou l'ouvrir. Vide si elle n'est pas disponible.
+const urlPieceDe = (q) => (q.piece_jointe ? etat.api.urlPiece(q.piece_jointe).catch(() => '') : '');
+
+// Pièce jointe d'une question : une photo s'affiche, un PDF s'ouvre dans un nouvel onglet.
+function blocPiece(q, url) {
+  if (!q.piece_jointe) return '';
+  if (!url) return '<p class="meta">Pièce jointe indisponible pour le moment.</p>';
+  if (q.piece_type === 'application/pdf') {
+    return `<p><a class="btn petit secondaire" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ouvrir le PDF joint</a></p>`;
+  }
+  return `
+    <div class="piece-jointe">
+      <a class="piece" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(url)}" alt="Photo jointe à la question"></a>
+      <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ouvrir la photo en grand</a>
+    </div>`;
+}
+
+function carteMaQuestion(q, url) {
   let suite;
   if (q.reponse) suite = blocReponse(q.reponse, `Réponse de ${q.reponse.repondant}`);
   else if (q.traitee) suite = '<p class="meta">Traitée par la personne désignée, sans réponse écrite.</p>';
@@ -822,6 +911,7 @@ function carteMaQuestion(q) {
     <article class="carte">
       <div class="meta">${esc(SUJETS[q.sujet] ?? q.sujet)} · ${esc(dateHeure(q.cree_le))}</div>
       <p>${paragraphe(q.question)}</p>
+      ${blocPiece(q, url)}
       ${suite}
     </article>`;
 }
@@ -839,15 +929,16 @@ async function vueReception() {
     return '<p class="muet">Cette boîte est réservée aux personnes désignées pour recevoir les questions.</p>';
   }
   const recues = await etat.api.recues();
+  const liens = await Promise.all(recues.map(urlPieceDe));
   return `
     <section class="bloc">
       <h2>Questions reçues</h2>
       <p class="meta">Votre réponse est envoyée seulement à la personne qui a posé la question. Une question ne reçoit qu’une seule réponse ; les autres personnes désignées voient seulement qu’elle a été répondue.</p>
-      ${recues.map(carteRecue).join('') || '<p class="muet">Aucune question reçue pour le moment.</p>'}
+      ${recues.map((q, i) => carteRecue(q, liens[i])).join('') || '<p class="muet">Aucune question reçue pour le moment.</p>'}
     </section>`;
 }
 
-function carteRecue(q) {
+function carteRecue(q, url) {
   let reponse;
   if (q.reponse) reponse = blocReponse(q.reponse, 'Votre réponse');
   else if (q.repondue) reponse = '<p class="meta">Répondue par une autre personne désignée.</p>';
@@ -858,6 +949,7 @@ function carteRecue(q) {
       <strong>De : ${esc(q.auteur)}</strong>
       <div class="meta">${esc(SUJETS[q.sujet] ?? q.sujet)}</div>
       <p>${paragraphe(q.question)}</p>
+      ${blocPiece(q, url)}
       ${q.disponibilites ? `<p class="meta">Disponibilités : ${esc(q.disponibilites)}</p>` : ''}
       ${reponse}
       <div class="actions marge">
@@ -890,6 +982,10 @@ function formQuestion() {
     <label>Vos disponibilités pour un échange (facultatif)
       <input name="disponibilites" maxlength="300" placeholder="Exemple : mardi ou jeudi après-midi">
     </label>
+    <label>Photo ou PDF (facultatif, 5 Mo au maximum)
+      <input name="piece" type="file" accept="image/*,application/pdf">
+    </label>
+    <p class="meta">Par exemple une fiche de paie. Le fichier est visible seulement de vous et des personnes désignées pour recevoir les questions.</p>
     <button class="btn" type="submit">Envoyer</button>
     <p class="message" role="alert"></p>
   </form>`;
@@ -1129,7 +1225,14 @@ async function traiter(form) {
     const reponse = texte(fd.get('texte'));
     if (!reponse) throw new Error('Écrivez votre réponse.');
     if ([...reponse].length > 2000) throw new Error('Votre réponse dépasse 2000 caractères.');
-    await etat.api.repondre(form.dataset.id, reponse);
+    try {
+      await etat.api.repondre(form.dataset.id, reponse);
+    } catch (e) {
+      // Une autre personne désignée a répondu entre-temps : on affiche la situation à jour, sans garder le formulaire.
+      if (e.message !== MSG_DEJA_REPONDU) throw e;
+      flash('Une autre personne désignée a déjà répondu à cette question.', 'erreur');
+      return rendre();
+    }
     flash('Réponse envoyée. Seule la personne qui a posé la question la voit.');
     return rendre();
   }
@@ -1141,7 +1244,8 @@ async function traiter(form) {
     if ([...question].length > 2000) throw new Error('Votre question dépasse 2000 caractères.');
     if ([...disponibilites].length > 300) throw new Error('Les disponibilités dépassent 300 caractères.');
     if (!SUJETS[sujet]) throw new Error('Choisissez un sujet.');
-    await etat.api.envoyerDemande({ sujet, question, disponibilites });
+    const piece = await preparerPiece(fd.get('piece'));
+    await etat.api.envoyerDemande({ sujet, question, disponibilites }, piece);
     flash('Votre question est envoyée. Les personnes désignées la liront.');
     await afficherOnglet();
   }

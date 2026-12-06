@@ -41,13 +41,13 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - **Actualités et événements** : titre, texte, date et heure, lieu, image, publication ou brouillon. Ils remplacent les affichettes.
 - **Offres partenaires** : partenaire, titre, description, image, lien vers le site du CSE, date limite. Le détail reste sur le site.
 - Les brouillons ne sont visibles que des élus éditeurs.
-- **Questions du personnel** : sujet (droit du travail, fiche de paie, autre), question, disponibilités pour un échange (facultatif). Seules les personnes désignées les lisent, y répondent, les marquent comme traitées et les suppriment. Une question ne reçoit qu'une réponse, envoyée à son auteur et à lui seul ; elle ne peut plus être modifiée. Les questions reçues s'ouvrent depuis une enveloppe en haut de l'écran, qui indique le nombre de questions non traitées. Un administrateur ne les lit que s’il est désigné lui-même. Le formulaire ne demande aucune appartenance syndicale.
+- **Questions du personnel** : sujet (droit du travail, fiche de paie, autre), question, disponibilités pour un échange (facultatif). Seules les personnes désignées les lisent, y répondent, les marquent comme traitées et les suppriment. Une question ne reçoit qu'une réponse, envoyée à son auteur et à lui seul ; elle ne peut plus être modifiée. Les questions reçues s'ouvrent depuis une enveloppe en haut de l'écran, qui indique le nombre de questions non traitées. Un administrateur ne les lit que s’il est désigné lui-même. Le formulaire ne demande aucune appartenance syndicale. Une question peut joindre une seule pièce : une photo ou un PDF, 5 Mo au maximum. Elle est visible de son auteur et de toutes les personnes désignées.
 
 ## 6. Données traitées
 
 - Personnes : identifiant, nom, prénom, rôle, statut, compte créé ou non, désignation pour recevoir les questions.
 - Comptes : une adresse technique qui n'est jamais un courriel réel, et le code personnel, conservé sous forme d'empreinte par le service d'authentification et jamais affiché.
-- Questions : auteur, sujet, texte, disponibilités, état (traitée ou non, répondue ou non), date. Elles sont supprimées avec la personne qui les a envoyées.
+- Questions : auteur, sujet, texte, disponibilités, état (traitée ou non, répondue ou non), date. Elles sont supprimées avec la personne qui les a envoyées. Une pièce jointe (photo ou PDF) est rangée dans un espace privé : elle part avec sa question, ou avec la personne qui l'a déposée.
 - Réponses : texte, date et nom de la personne qui a répondu. Elles ne sont lisibles que par l'auteur de la question et par la personne qui a répondu. Elles sont supprimées avec la question. Si la personne qui a répondu est supprimée, la réponse reste à l'auteur.
 - Durée de conservation des questions : proposition de six mois après traitement, pas encore automatisée.
 - Contenus publiés, avec leur auteur.
@@ -72,6 +72,7 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - Gestion des personnes : fonction serveur `admin-membres`, réservée aux administrateurs.
 - Réponses aux questions : écrites par la fonction de la base `repondre_demande`, qui refuse elle-même : une personne non désignée, sa propre question, une seconde réponse, un texte vide ou de plus de 2000 caractères.
 - Les clés d'administration restent côté serveur : aucune n'est présente dans le navigateur.
+- Pièces jointes aux questions : bucket privé `pieces-jointes`, 5 Mo, photos (JPEG, réduites à 2000 px) et PDF. Une adresse temporaire d'une heure ne donne accès qu'à l'auteur de la question et aux personnes désignées, et seulement pour une question à laquelle le fichier est joint. La suppression d'une question retire son fichier ; la suppression d'une personne (fonction `admin-membres`) retire tous ses fichiers.
 - Le QR code est généré dans le navigateur : aucun service externe ne reçoit les liens ni les noms.
 - Nom de la société (« Cerp Dijon ») et nom de l'application (« Espace CSE ») : réglés dans `web/config.js`, et affichés au-dessus du titre.
 - Démonstration : mode autonome avec données fictives, pour valider le parcours avant la mise en service.
@@ -83,6 +84,9 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - Hébergement de la version en ligne.
 - Comptes Supabase et domaine, au nom du CSE.
 - Charte de publication, rédigée par le CSE.
+- Fiches de paie en pièce jointe : une fiche de paie contient le salaire, donnée listée hors périmètre en section 6. Faut-il autoriser ces pièces, les limiter, ou les refuser ? Décision à prendre avant la mise en service.
+- Pièces jointes : photos et PDF seulement, 5 Mo au maximum, une seule pièce par question. À valider.
+- Conservation des pièces jointes : elles suivent la question, donc la même proposition de six mois après traitement, pas encore automatisée.
 - Création de compte : faut-il qu'un administrateur valide chaque inscription ? C'est plus sûr, mais plus lourd pour les administrateurs.
 - Premier à s'inscrire : une personne qui connaît le nom d'un collègue peut créer son compte avant lui. La réinitialisation permet de corriger ensuite. Un jeton à usage unique serait plus solide : point à trancher.
 - Liste des personnes désignées pour recevoir les questions : faut-il l'afficher aux salariés, pour la transparence ?

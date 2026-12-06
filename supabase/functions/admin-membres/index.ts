@@ -72,6 +72,20 @@ Deno.serve(async (req: Request) => {
     if (error) throw new Error(error.message);
   };
 
+  // Les pièces jointes d'une personne sont rangées dans son dossier du bucket « pieces-jointes » : elles partent avec elle.
+  // Liste et suppression par lots, jusqu'à ce que le dossier soit vide.
+  const retirerPieces = async (membreId: string) => {
+    for (let tour = 0; tour < 20; tour++) {
+      const { data, error } = await admin.storage.from('pieces-jointes').list(membreId, { limit: 100 });
+      if (error) throw new Error(error.message);
+      const chemins = (data ?? []).filter((f) => f.id).map((f) => `${membreId}/${f.name}`);
+      if (chemins.length === 0) return;
+      const { error: erreurSuppression } = await admin.storage.from('pieces-jointes').remove(chemins);
+      if (erreurSuppression) throw new Error(erreurSuppression.message);
+    }
+    throw new Error('Des pièces jointes restent dans le stockage.');
+  };
+
   try {
     switch (corps.action) {
       case 'ajouter': {
@@ -180,6 +194,7 @@ Deno.serve(async (req: Request) => {
         }
         const p = await cible(corps.membre_id);
         if (!p) return reponse({ erreur: 'Personne introuvable.' }, 404);
+        await retirerPieces(p.id);
         await retirerCompte(p);
         const { error } = await admin.from('membres').delete().eq('id', p.id);
         if (error) throw new Error(error.message);

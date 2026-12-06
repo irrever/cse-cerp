@@ -19,6 +19,7 @@ const etat = {
   api: null, membre: null, ecran: 'connexion', onglet: 'actus', filtre: '',
   affiche: false, edition: null, flash: null, cache: {}, membres: [],
   ouvertes: new Set(), // lignes et blocs repliés dans « Personnes », gardés entre deux affichages
+  vuAvant: { reponses: null, questions: null }, // visite précédente de « Mes questions » et de la boîte : ce qui est arrivé depuis est « Nouvelle »
 };
 
 // ---------- utilitaires ----------
@@ -44,6 +45,10 @@ const versChampLocal = (iso) => {
 const estEditeur = () => ['editeur', 'admin'].includes(etat.membre?.role);
 const estAdmin = () => etat.membre?.role === 'admin';
 const flash = (message, type = 'succes') => { etat.flash = { message, type }; };
+// Dates lues dans la base (microsecondes possibles), comparées en millisecondes. Une visite jamais faite a la valeur null : tout est nouveau.
+const millisecondes = (iso) => (iso ? Date.parse(String(iso).replace(/(\.\d{3})\d+/, '$1')) : -Infinity);
+const estNouvelle = (cree, vuAvant) => millisecondes(cree) > millisecondes(vuAvant);
+let dernierAvis = ''; // dernier relevé des avis : les enveloppes ne sont redessinées que s'il a changé
 
 // Identifiant technique « nom.prenom » : minuscules, sans accent, espace ni signe. Il retrouve la personne
 // sur la liste et sert d'identifiant de connexion. Même règle que identifiantDe() côté serveur.
@@ -135,6 +140,7 @@ function semerDemo() {
     ],
     destinataires: ['demo-admin'],
     reponses: [],
+    vues: {},
     demandes: [
       {
         id: 'q1', membre_id: 'demo-salarie', auteur: 'Salarié Démo', sujet: 'fiche_paie',
@@ -346,6 +352,7 @@ function apiDemo() {
       d.membres = d.membres.filter((m) => m.id !== id);
       d.destinataires = d.destinataires.filter((x) => x !== id);
       d.demandes = d.demandes.filter((q) => q.membre_id !== id);
+      if (d.vues) delete d.vues[id];
       // Comme dans la base : la réponse reste à l'auteur même si la personne qui a répondu est supprimée.
       d.reponses = (d.reponses ?? [])
         .filter((r) => d.demandes.some((q) => q.id === r.demande_id))
@@ -392,6 +399,33 @@ function apiDemo() {
       q.repondue = true;
       q.traitee = true;
       ecrireDemo(d);
+    },
+    // Avis : réponses reçues à ses questions, et pour une personne désignée, questions nouvelles et non traitées.
+    async avis() {
+      const d = lireDemo();
+      const m = exiger(d);
+      const vu = d.vues?.[m.id] ?? {};
+      const designee = d.destinataires.includes(m.id);
+      const reponsesNouvelles = (d.reponses ?? []).filter((r) => r.cree_le > (vu.reponses ?? '')
+        && d.demandes.some((q) => q.id === r.demande_id && q.membre_id === m.id)).length;
+      const aTraiter = designee ? d.demandes.filter((q) => q.membre_id !== m.id && !q.traitee) : [];
+      return {
+        designee,
+        reponsesNouvelles,
+        questionsNouvelles: aTraiter.filter((q) => q.cree_le > (vu.questions ?? '')).length,
+        questionsNonTraitees: aTraiter.length,
+      };
+    },
+    // Marque l'écran comme vu maintenant ; renvoie la date de la visite précédente (null la première fois).
+    async marquerVu(ecran) {
+      const d = lireDemo();
+      const m = exiger(d);
+      if (!['reponses', 'questions'].includes(ecran)) throw new Error('Écran inconnu.');
+      d.vues = d.vues ?? {};
+      const vu = d.vues[m.id] ?? {};
+      d.vues[m.id] = { ...vu, [ecran]: new Date().toISOString() };
+      ecrireDemo(d);
+      return vu[ecran] ?? null;
     },
     async envoyerDemande(demande, piece) {
       const d = lireDemo();
@@ -582,6 +616,24 @@ function apiSupabase(sb) {
       const { error } = await sb.rpc('repondre_demande', { p_demande: id, p_texte: texte });
       if (error) throw error;
     },
+    // Avis : calculés par la base, qui ne renvoie que des nombres.
+    async avis() {
+      const { data, error } = await sb.rpc('avis_questions');
+      if (error) throw error;
+      const ligne = data?.[0] ?? {};
+      return {
+        designee: ligne.designee === true,
+        reponsesNouvelles: ligne.reponses_nouvelles ?? 0,
+        questionsNouvelles: ligne.questions_nouvelles ?? 0,
+        questionsNonTraitees: ligne.questions_non_traitees ?? 0,
+      };
+    },
+    // Marque l'écran comme vu maintenant ; renvoie la date de la visite précédente (null la première fois).
+    async marquerVu(ecran) {
+      const { data, error } = await sb.rpc('marquer_vu', { p_ecran: ecran });
+      if (error) throw error;
+      return data ?? null;
+    },
     async envoyerDemande(demande, piece) {
       const chemin = piece ? await deposerPiece(piece) : null;
       const { error } = await sb.from('demandes').insert({
@@ -651,7 +703,8 @@ async function rendre() {
   if ((etat.onglet === 'publier' && !estEditeur()) || (etat.onglet === 'membres' && !estAdmin())) {
     etat.onglet = 'actus';
   }
-  const reception = await infosReception().catch(() => null);
+  const avis = await etat.api.avis().catch(() => null);
+  dernierAvis = JSON.stringify(avis);
   app.innerHTML = `
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
@@ -661,35 +714,116 @@ async function rendre() {
         <small>${esc(etat.membre.prenom)} ${esc(etat.membre.nom)} · ${esc(ROLES[etat.membre.role] ?? '')}</small>
       </div>
       <div class="entete-actions">
-        ${reception ? boutonEnveloppe(reception.nonTraitees) : ''}
+        <div id="zone-enveloppes">${enveloppes(avis)}</div>
         <button class="btn petit secondaire" data-action="deconnexion">Quitter</button>
       </div>
     </header>
+    <div id="zone-bandeaux" class="no-print">${bandeaux(avis)}</div>
     <main class="contenu" id="contenu"></main>
     <nav class="onglets no-print">${navigation()}</nav>`;
   await afficherOnglet();
 }
 
-// L'enveloppe du haut n'existe que pour les personnes désignées : elle ouvre les questions reçues
-// et indique combien ne sont pas encore traitées.
-async function infosReception() {
-  if (!(await etat.api.estDestinataire())) return null;
-  const recues = await etat.api.recues();
-  return { nonTraitees: recues.filter((q) => !q.traitee).length };
+// ---------- avis dans l'application ----------
+// Enveloppes du haut et bandeaux : une réponse reçue (auteur), des questions nouvelles ou non traitées (personne désignée).
+// Ils sont relevés toutes les 60 secondes et au retour sur l'application. Seule leur zone est redessinée, pour ne pas
+// effacer une réponse en cours de rédaction.
+function enveloppes(avis) {
+  if (!avis) return '';
+  const boutons = [];
+  // La boîte des questions reçues reste là pour une personne désignée, avec le nombre de questions non traitées.
+  if (avis.designee) {
+    const n = avis.questionsNonTraitees;
+    const libelle = n ? `Questions reçues : ${n} non traitée${n > 1 ? 's' : ''}` : 'Questions reçues';
+    boutons.push(boutonEnveloppe('reception', libelle, n, etat.onglet === 'reception'));
+  }
+  // L'enveloppe de l'auteur n'apparaît que lorsqu'une réponse est arrivée et n'a pas encore été lue.
+  if (avis.reponsesNouvelles) {
+    const n = avis.reponsesNouvelles;
+    boutons.push(boutonEnveloppe('questions', `Réponses à vos questions : ${n} nouvelle${n > 1 ? 's' : ''}`, n));
+  }
+  return boutons.join('');
 }
 
-function boutonEnveloppe(nonTraitees) {
-  const libelle = nonTraitees
-    ? `Questions reçues : ${nonTraitees} non traitée${nonTraitees > 1 ? 's' : ''}`
-    : 'Questions reçues';
+function boutonEnveloppe(onglet, libelle, nombre, active) {
   return `
-    <button class="enveloppe" data-action="onglet" data-val="reception" aria-label="${esc(libelle)}" title="${esc(libelle)}" aria-pressed="${etat.onglet === 'reception'}">
+    <button class="enveloppe" data-action="onglet" data-val="${onglet}" aria-label="${esc(libelle)}" title="${esc(libelle)}"${active === undefined ? '' : ` aria-pressed="${active}"`}>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
         <rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
         <path d="M3.5 6.5 12 13l8.5-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
       </svg>
-      ${nonTraitees ? `<span class="compteur">${nonTraitees}</span>` : ''}
+      ${nombre ? `<span class="compteur">${nombre}</span>` : ''}
     </button>`;
+}
+
+// Bandeau sous l'en-tête : le même signal que l'enveloppe, avec un bouton pour y aller.
+function bandeaux(avis) {
+  if (!avis) return '';
+  const lignes = [];
+  if (avis.reponsesNouvelles) {
+    const n = avis.reponsesNouvelles;
+    lignes.push(banniere(
+      n > 1 ? `${n} réponses sont arrivées à vos questions.` : 'Une réponse est arrivée à votre question.',
+      'questions',
+      'Lire la réponse',
+    ));
+  }
+  if (avis.designee && avis.questionsNouvelles) {
+    const n = avis.questionsNouvelles;
+    lignes.push(banniere(
+      n > 1 ? `${n} nouvelles questions sont arrivées.` : 'Une nouvelle question est arrivée.',
+      'reception',
+      'Voir les questions',
+    ));
+  }
+  return lignes.join('');
+}
+
+const banniere = (message, onglet, action) => `
+  <div class="avis-bandeau" role="status">
+    <p>${esc(message)}</p>
+    <button class="btn petit" data-action="onglet" data-val="${onglet}">${esc(action)}</button>
+  </div>`;
+
+// Relève les avis, et ne redessine les enveloppes et les bandeaux que si quelque chose a changé.
+async function rafraichirAvis() {
+  if (!etat.membre || !etat.api || etat.affiche) return;
+  let avis;
+  try {
+    avis = await etat.api.avis();
+  } catch (_) {
+    return; // hors connexion : on réessaie au prochain relevé
+  }
+  const signature = JSON.stringify(avis);
+  if (signature === dernierAvis) return;
+  dernierAvis = signature;
+  const zoneEnveloppes = document.getElementById('zone-enveloppes');
+  const zoneBandeaux = document.getElementById('zone-bandeaux');
+  if (zoneEnveloppes) zoneEnveloppes.innerHTML = enveloppes(avis);
+  if (zoneBandeaux) zoneBandeaux.innerHTML = bandeaux(avis);
+}
+
+// Relevé toutes les 60 secondes, et à chaque retour sur l'application (écran rallumé, onglet réaffiché).
+function demarrerAvis() {
+  setInterval(rafraichirAvis, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) rafraichirAvis();
+  });
+}
+
+// Ouvrir « Mes questions » ou la boîte marque ce qui s'y trouve comme vu. La visite précédente reste le repère
+// des mentions « Nouvelle » pendant cette visite. Si la mise à jour échoue, le repère précédent est gardé.
+async function ouvrirOnglet(onglet) {
+  etat.onglet = onglet;
+  try {
+    if (onglet === 'questions') etat.vuAvant.reponses = await etat.api.marquerVu('reponses');
+    if (onglet === 'reception' && (await etat.api.estDestinataire())) {
+      etat.vuAvant.questions = await etat.api.marquerVu('questions');
+    }
+  } catch (_) {
+    // Hors connexion : on garde le repère précédent.
+  }
+  await rendre();
 }
 
 function navigation() {
@@ -902,25 +1036,29 @@ function blocPiece(q, url) {
     </div>`;
 }
 
+// Mes questions : chaque question forme un bloc. Sa réponse apparaît dans un bloc bleu, distinct, ou la mention « En attente ».
 function carteMaQuestion(q, url) {
   let suite;
-  if (q.reponse) suite = blocReponse(q.reponse, `Réponse de ${q.reponse.repondant}`);
-  else if (q.traitee) suite = '<p class="meta">Traitée par la personne désignée, sans réponse écrite.</p>';
-  else suite = '<p class="meta"><span class="badge">En attente de réponse</span></p>';
+  if (q.reponse) suite = blocReponse(q.reponse, `Réponse de ${q.reponse.repondant}`, estNouvelle(q.reponse.cree_le, etat.vuAvant.reponses));
+  else if (q.traitee) suite = '<p class="reponse-prise">Traitée par la personne désignée, sans réponse écrite.</p>';
+  else suite = '<p class="attente">En attente de réponse</p>';
   return `
-    <article class="carte">
-      <div class="meta">${esc(SUJETS[q.sujet] ?? q.sujet)} · ${esc(dateHeure(q.cree_le))}</div>
-      <p>${paragraphe(q.question)}</p>
-      ${blocPiece(q, url)}
+    <article class="carte question-carte">
+      <div class="question">
+        <p class="etiquette">Votre question · ${esc(SUJETS[q.sujet] ?? q.sujet)} · ${esc(dateHeure(q.cree_le))}</p>
+        <p class="texte">${paragraphe(q.question)}</p>
+        ${blocPiece(q, url)}
+      </div>
       ${suite}
     </article>`;
 }
 
-// Une réponse affichée : seulement à son auteur et à la personne qui a répondu.
-const blocReponse = (r, titre) => `
+// Une réponse affichée : seulement à son auteur et à la personne qui a répondu. Elle se distingue de la question
+// par sa couleur, son filet bleu et son titre ; « Nouvelle » signale une réponse arrivée depuis la dernière visite.
+const blocReponse = (r, titre, nouvelle = false) => `
   <div class="reponse">
-    <p class="meta"><strong>${esc(titre)}</strong> · ${esc(dateHeure(r.cree_le))}</p>
-    <p>${paragraphe(r.texte)}</p>
+    <p class="etiquette">${esc(titre)} · ${esc(dateHeure(r.cree_le))}${nouvelle ? '<span class="nouveau">Nouvelle</span>' : ''}</p>
+    <p class="texte">${paragraphe(r.texte)}</p>
   </div>`;
 
 // Boîte de réception (ouverte par l'enveloppe) : les questions reçues, avec la réponse à écrire.
@@ -938,21 +1076,24 @@ async function vueReception() {
     </section>`;
 }
 
+// Boîte de réception : la question d'un bloc, puis sa réponse (écrite ou déjà envoyée) dans un bloc séparé.
 function carteRecue(q, url) {
-  let reponse;
-  if (q.reponse) reponse = blocReponse(q.reponse, 'Votre réponse');
-  else if (q.repondue) reponse = '<p class="meta">Répondue par une autre personne désignée.</p>';
-  else reponse = formReponse(q);
+  const nouvelle = !q.traitee && estNouvelle(q.cree_le, etat.vuAvant.questions);
+  let suite;
+  if (q.reponse) suite = blocReponse(q.reponse, 'Votre réponse');
+  else if (q.repondue) suite = '<p class="reponse-prise">Répondue par une autre personne désignée.</p>';
+  else suite = formReponse(q);
   return `
-    <article class="carte">
-      <div class="meta">${q.traitee ? 'Traitée' : '<span class="badge">Non traitée</span>'} · ${esc(dateHeure(q.cree_le))}</div>
-      <strong>De : ${esc(q.auteur)}</strong>
-      <div class="meta">${esc(SUJETS[q.sujet] ?? q.sujet)}</div>
-      <p>${paragraphe(q.question)}</p>
-      ${blocPiece(q, url)}
-      ${q.disponibilites ? `<p class="meta">Disponibilités : ${esc(q.disponibilites)}</p>` : ''}
-      ${reponse}
-      <div class="actions marge">
+    <article class="carte question-carte">
+      <div class="question">
+        <p class="etiquette"><strong>De : ${esc(q.auteur)}</strong> · ${esc(SUJETS[q.sujet] ?? q.sujet)} · ${esc(dateHeure(q.cree_le))}
+          ${q.traitee ? '<span class="pastille-ok">Traitée</span>' : '<span class="badge">Non traitée</span>'}${nouvelle ? '<span class="nouveau">Nouvelle</span>' : ''}</p>
+        <p class="texte">${paragraphe(q.question)}</p>
+        ${blocPiece(q, url)}
+        ${q.disponibilites ? `<p class="meta">Disponibilités : ${esc(q.disponibilites)}</p>` : ''}
+      </div>
+      ${suite}
+      <div class="actions question-actions">
         <button class="btn petit secondaire" data-action="basculer-demande" data-id="${esc(q.id)}" data-val="${q.traitee ? '0' : '1'}">${q.traitee ? 'Rouvrir' : 'Marquer comme traitée'}</button>
         <button class="btn petit danger" data-action="supprimer-demande" data-id="${esc(q.id)}">Supprimer</button>
       </div>
@@ -1283,12 +1424,12 @@ document.addEventListener('click', async (ev) => {
         await rendre();
         break;
       case 'onglet':
-        etat.onglet = val;
-        await rendre();
+        await ouvrirOnglet(val);
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
-        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set() });
+        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set(), vuAvant: { reponses: null, questions: null } });
+        dernierAvis = '';
         await rendre();
         break;
       case 'partager-lien': {
@@ -1462,6 +1603,7 @@ async function demarrer() {
     else etat.ecran = 'inscription';
   }
   await rendre();
+  demarrerAvis();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

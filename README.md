@@ -32,6 +32,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
    3. `supabase/migrations/0003_inscription.sql`
    4. `supabase/migrations/0004_reponses.sql`
    5. `supabase/migrations/0005_pieces_jointes.sql`
+   6. `supabase/migrations/0006_notifications.sql`
 4. Réglages d'authentification du projet :
    - longueur minimale du mot de passe : 6, car le code personnel en compte 6. Si le réglage est plus élevé, la création de compte échoue ;
    - inscriptions publiques désactivées : les comptes ne se créent que par la fonction `inscrire`.
@@ -55,12 +56,12 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
    Ouvrir ensuite le site, choisir « Créer mon compte », puis saisir nom, prénom et code personnel.
 7. Héberger le dossier `web/` en HTTPS. Un hébergement gratuit est possible sans rendre le dépôt public (Cloudflare Pages accepte les dépôts privés).
 8. Dans « Personnes », ajouter les salariés : une personne à la fois, ou plusieurs d’un coup avec « Ajouter plusieurs personnes d’un coup » (une ligne `NOM;Prénom` par personne, 100 personnes au maximum par envoi). Imprimer ensuite l'affiche d'inscription et la placer au travail. Le second administrateur s'ajoute de la même façon, avec le rôle « Administrateur ».
-9. Dans « Personnes », ouvrir la ligne d’une personne et cocher « Reçoit les questions du personnel » pour la désigner. Seules les personnes ayant créé leur compte peuvent être désignées. Ces désignations se modifient à tout moment.
+9. Dans « Personnes », ouvrir la ligne d’une personne et cocher « Reçoit les questions du personnel » pour la désigner. Cela vaut pour tout rôle : salarié, élu éditeur ou administrateur. Aucune désignation n’est automatique. Seules les personnes ayant créé leur compte peuvent être désignées. Ces désignations se modifient à tout moment.
 
 ## Structure
 
 - `web/` : application (HTML, CSS, JavaScript, service worker, manifeste, icônes). Le QR code est généré dans le navigateur, avec `web/vendor/qrcode-generator.js`.
-- `supabase/migrations/` : tables, règles d'accès, stockage, inscription, réponses aux questions, pièces jointes.
+- `supabase/migrations/` : tables, règles d'accès, stockage, inscription, réponses aux questions, pièces jointes, avis dans l'application.
 - `supabase/functions/inscrire/` : création du compte par la personne, si elle figure sur la liste.
 - `supabase/functions/admin-membres/` : ajout, réinitialisation, rôles, statut et suppression des personnes. Réservée aux administrateurs.
 - `supabase/functions/_shared/` : règle de l'identifiant, commune aux deux fonctions.
@@ -73,8 +74,9 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 - Premier à s'inscrire : une personne qui connaît le nom et le prénom d'un collègue peut créer son compte avant lui. La protection repose sur la liste et sur l'affichage au travail. En cas d'erreur, un administrateur réinitialise le compte. La liste indique « Créé » ou « Pas encore créé ».
 - Homonymes : deux personnes portant le même nom et le même prénom ne peuvent pas être distinguées.
 - Une réinitialisation supprime aussi la désignation pour recevoir les questions.
-- Réponses : une personne désignée répond depuis l'enveloppe, en haut de l'écran. Sa réponse est envoyée à l'auteur de la question, et à lui seul. Une question ne reçoit qu'une réponse, qui ne peut plus être modifiée. Aucune notification : l'auteur retrouve sa réponse dans « Mes questions ». Si la personne qui a répondu est supprimée, sa réponse reste à l'auteur, avec son nom.
+- Réponses : une personne désignée répond depuis l'enveloppe, en haut de l'écran. Sa réponse est envoyée à l'auteur de la question, et à lui seul. Une question ne reçoit qu'une réponse, qui ne peut plus être modifiée. Avis dans l'application : une enveloppe et un bandeau signalent à l'auteur une réponse reçue, et à la personne désignée une question nouvelle. Ils sont relevés toutes les 60 secondes et au retour sur l'application. Aucune notification sur le téléphone (hors version 1). Les dates de visite servant à ces avis ne sont lisibles que par la personne concernée. Si la personne qui a répondu est supprimée, sa réponse reste à l'auteur, avec son nom.
 - Pièces jointes : une photo ou un PDF par question, 5 Mo au maximum. Elles sont visibles de l'auteur et de toutes les personnes désignées, et ne sont pas supprimées automatiquement : elles partent avec leur question, ou avec la personne qui les a déposées. Sur un projet déjà en service, exécuter `0005_pieces_jointes.sql` après `0004`, puis redéployer `admin-membres` (`supabase functions deploy admin-membres`), qui retire désormais les pièces d'une personne supprimée.
+- Avis dans l'application : sur un projet déjà en service, exécuter `0006_notifications.sql` après `0005`. Aucun redéploiement de fonction n'est nécessaire.
 - Les administrateurs peuvent se désigner eux-mêmes pour recevoir les questions : à encadrer dans la charte du CSE.
 - Sur iPhone, l'application installée sur l'écran d'accueil n'a pas la connexion de Safari : après l'installation, la personne se reconnecte une fois, avec nom, prénom et code. À vérifier sur un appareil réel.
 - Ne jamais committer de liste nominative. Le `.gitignore` exclut les fichiers `.csv`.

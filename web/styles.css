@@ -202,9 +202,42 @@ details[open] > summary::after { transform: rotate(-135deg); }
   font-size: 13px; font-weight: 700; line-height: 22px; text-align: center;
 }
 .enveloppe[aria-pressed="true"] .compteur { background: var(--rouge); color: #fff; }
-.reponse { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--bleu-clair); }
-.reponse p { margin: 4px 0; }
-.reponse-formulaire { margin-top: 12px; }
+/* Avis : enveloppes du haut (réponse reçue, boîte des personnes désignées) et bandeau sous l'en-tête */
+#zone-enveloppes { display: contents; }
+.avis-bandeau {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px;
+  margin: 12px 16px 0; padding: 12px 14px; border-radius: 12px;
+  background: var(--bleu-clair); color: var(--bleu); box-shadow: inset 4px 0 0 var(--bleu);
+}
+.avis-bandeau p { margin: 0; font-weight: 600; }
+
+/* Questions : chaque question forme un bloc. La question est sur fond blanc ; la réponse est bleue, avec un filet ;
+   « En attente » est sur fond ambre. On voit tout de suite ce qui a été demandé et ce qui a été répondu. */
+.question-carte { padding: 0; overflow: hidden; }
+.question-carte .question { padding: 16px; }
+.question-carte .etiquette {
+  margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--gris);
+}
+.question-carte .texte { margin: 0; }
+.question-carte .reponse {
+  margin: 0; padding: 14px 16px; border-left: 4px solid var(--bleu); background: var(--bleu-clair);
+}
+.question-carte .reponse .etiquette { color: var(--bleu); }
+.question-carte .reponse .texte { margin: 4px 0 0; }
+.question-carte .attente {
+  margin: 0; padding: 12px 16px; background: #fff7dc; color: #7a4d00; font-size: 14px; font-weight: 600;
+}
+.question-carte .reponse-prise {
+  margin: 0; padding: 12px 16px; background: #f4f6f9; color: var(--gris); font-size: 14px;
+}
+.question-carte .reponse-formulaire { margin: 0; padding: 16px; border-top: 1px solid #d9dee6; }
+.question-carte .question-actions { margin: 0; padding: 12px 16px 16px; }
+.nouveau {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+  background: var(--rouge); color: #fff; font-size: 11px; font-weight: 700;
+  letter-spacing: 0; text-transform: none; vertical-align: middle;
+}
 
 /* Pièces jointes aux questions : une photo s'affiche en entier, un PDF s'ouvre dans un nouvel onglet */
 .piece-jointe { display: grid; gap: 8px; justify-items: start; margin: 10px 0; }

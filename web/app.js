@@ -1308,17 +1308,17 @@ const exempleMeteo = () => CONFIG.meteo.villes.map((v, i) => {
   return { nom: v.nom, lien: v.lien, temperature: m.t, code: m.code, ciel: CIEL[m.code] ?? '', min: m.min, max: m.max };
 });
 // Les trois premiers titres de franceinfo, copiés à la main le 6 décembre 2026 pour la démonstration : ni appel aux sites,
-// ni photo copiée (leur réutilisation reste à confirmer). Chaque titre garde un emplacement « Photo non copiée ».
+// ni photo copiée (leur réutilisation reste à confirmer) : chaque titre affiche « Photo non copiée », sauf si un champ `image` est renseigné.
 const TITRES_COPIES = [
   { titre: 'Présidentielle 2027 : "Il nous faut une gauche qui sache rassembler" plaide le communiste Fabien Roussel pour son premier grand meeting de campagne', lien: 'https://www.franceinfo.fr/elections/presidentielle-2027-suivez-la-journee-du-dimanche-6-decembre-marquee-par-les-meetings-de-raphael-glucksmann-a-paris-et-de-fabien-roussel-a-avion_8316843.html' },
   { titre: 'Faut-il s’inquiéter des trois cas de diphtérie détectés dans le Nord ?', lien: 'https://www.franceinfo.fr/sante/faut-il-s-inquieter-des-trois-cas-de-diphterie-detectes-dans-le-nord_8317101.html' },
   { titre: 'Portés par Léon Marchand et Maxime Grousset, les nageurs français décrochent le bronze sur 4x100 mètres 4 nages lors des Mondiaux de natation', lien: 'https://www.franceinfo.fr/sports/natation/championnats-du-monde/emmenes-par-leon-marchand-les-nageurs-francais-decrochent-le-bronze-sur-4x100-metres-4-nages-lors-des-mondiaux-de-natation_8316996.html' },
 ];
-const exempleActus = () => TITRES_COPIES.map(({ titre, lien }, i) => ({
+const exempleActus = () => TITRES_COPIES.map(({ titre, lien, image }, i) => ({
   titre,
   resume: '',
   lien,
-  image: visuel('Photo non copiée', 'À la une', ['#1f6fb2', '#7a3e9d', '#2e7d4f'][i]),
+  image: image ?? visuel('Photo non copiée', 'À la une', ['#1f6fb2', '#7a3e9d', '#2e7d4f'][i]),
 }));
 let actus = null; // { quand, items: [{ titre, resume, lien, image }] }
 let actusEchecLe = 0;

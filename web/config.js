@@ -4,8 +4,8 @@ export const CONFIG = {
   entreprise: 'Cerp Dijon',         // nom de la société (texte de remplacement du logo, invitation à créer un compte)
   logo: 'logo-cerp.png',            // logo de la société, affiché dans l'en-tête (fichier du dossier web)
   nomAppli: 'Espace CSE',          // nom provisoire, à remplacer ; « CSE » s'écrit en vert dans l'en-tête
-  supabaseUrl: '',                 // ex. 'https://xxxxxxxx.supabase.co'
-  supabaseAnonKey: '',             // clé « anon public » du projet (jamais la clé service_role)
+  supabaseUrl: 'https://yaxcialhcsuzoeyacprr.supabase.co', // projet « espace-cse » (Supabase, région West EU, Irlande)
+  supabaseAnonKey: 'sb_publishable_BumyiFuNXoY3RrI67ZOSbA_NVSq5BwH', // clé publique (« publishable ») : sans danger dans le navigateur ; jamais la clé secrète ni service_role
   domaineEmail: 'cse.invalid',     // domaine technique des comptes : identique dans la fonction admin-membres
   // Onglet « Info / météo », dans cet ordre : à la une, météo, horoscope.
   // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.

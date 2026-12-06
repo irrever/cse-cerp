@@ -702,11 +702,12 @@ const VUES = {
 
 async function rendre() {
   if (!etat.membre) {
+    reinitialiserVolet();
     app.innerHTML = etat.ecran === 'inscription' ? vueInscription() : vueConnexion();
     return;
   }
   if (etat.affiche && !estAdmin()) etat.affiche = false;
-  if (etat.affiche) { app.innerHTML = vueAffiche(); return; }
+  if (etat.affiche) { fermerVolet(); app.innerHTML = vueAffiche(); return; }
   if ((etat.onglet === 'publier' && !estEditeur()) || (etat.onglet === 'membres' && !estAdmin())) {
     etat.onglet = 'actus';
   }
@@ -725,14 +726,14 @@ async function rendre() {
         <button class="btn petit secondaire" data-action="deconnexion">Quitter</button>
       </div>
     </header>
-    <div id="zone-bandeaux" class="no-print">${bandeaux(avis)}</div>
     <main class="contenu" id="contenu"></main>
     <nav class="onglets no-print"><div id="zone-onglets">${navigation(avis)}</div></nav>`;
+  majVolet(avis);
   await afficherOnglet();
 }
 
 // ---------- avis dans l'application ----------
-// Enveloppes du haut et bandeaux : une réponse reçue (auteur), des questions nouvelles ou non traitées (personne désignée).
+// Enveloppes du haut et volet : une réponse reçue (auteur), des questions nouvelles ou non traitées (personne désignée).
 // Ils sont relevés toutes les 60 secondes et au retour sur l'application. Seule leur zone est redessinée, pour ne pas
 // effacer une réponse en cours de rédaction.
 function enveloppes(avis) {
@@ -763,36 +764,93 @@ function boutonEnveloppe(onglet, libelle, nombre, active) {
     </button>`;
 }
 
-// Bandeau sous l'en-tête : le même signal que l'enveloppe, avec un bouton pour y aller.
-function bandeaux(avis) {
-  if (!avis) return '';
-  const lignes = [];
+// Ce qui attend d'être lu : une réponse reçue (auteur), des questions nouvelles (personne désignée).
+function infosNonLues(avis) {
+  const infos = [];
   if (avis.reponsesNouvelles) {
     const n = avis.reponsesNouvelles;
-    lignes.push(banniere(
-      n > 1 ? `${n} réponses sont arrivées à vos questions.` : 'Une réponse est arrivée à votre question.',
-      'questions',
-      'Lire la réponse',
-    ));
+    infos.push({
+      cle: 'reponses',
+      nombre: n,
+      onglet: 'questions',
+      message: n > 1 ? `${n} réponses sont arrivées à vos questions.` : 'Une réponse est arrivée à votre question.',
+      action: 'Lire la réponse',
+    });
   }
   if (avis.designee && avis.questionsNouvelles) {
     const n = avis.questionsNouvelles;
-    lignes.push(banniere(
-      n > 1 ? `${n} nouvelles questions sont arrivées.` : 'Une nouvelle question est arrivée.',
-      'reception',
-      'Voir les questions',
-    ));
+    infos.push({
+      cle: 'questions',
+      nombre: n,
+      onglet: 'reception',
+      message: n > 1 ? `${n} nouvelles questions sont arrivées.` : 'Une nouvelle question est arrivée.',
+      action: 'Voir les questions',
+    });
   }
-  return lignes.join('');
+  return infos;
 }
 
-const banniere = (message, onglet, action) => `
-  <div class="avis-bandeau" role="status">
-    <p>${esc(message)}</p>
-    <button class="btn petit" data-action="onglet" data-val="${onglet}">${esc(action)}</button>
-  </div>`;
+// Volet d'information : il apparaît quand une information arrive (ou à l'ouverture de l'application, si elle n'a pas
+// été lue), puis se referme seul au bout de quelques secondes, ou à la demande. Il ne bloque pas l'écran. Il ne revient
+// pas sans une nouvelle arrivée ; l'enveloppe et la pastille, elles, restent jusqu'à la lecture.
+const DUREE_VOLET = 12000;
+const volet = { ouvert: false, infos: [], vus: {}, dessin: '', minuterie: null };
 
-// Relève les avis, et ne redessine les enveloppes, les bandeaux et la pastille que si quelque chose a changé.
+function majVolet(avis) {
+  if (!etat.membre || etat.affiche) { fermerVolet(); return; }
+  if (!avis) return; // hors connexion : on ne change rien
+  const infos = infosNonLues(avis);
+  // Une information est nouvelle quand son nombre a augmenté depuis le relevé précédent.
+  const arrivee = infos.some((info) => info.nombre > (volet.vus[info.cle] ?? 0));
+  volet.vus = Object.fromEntries(infos.map((info) => [info.cle, info.nombre]));
+  if (!infos.length) { fermerVolet(); return; }
+  volet.infos = infos;
+  if (arrivee) {
+    volet.ouvert = true;
+    clearTimeout(volet.minuterie);
+    volet.minuterie = setTimeout(fermerVolet, DUREE_VOLET);
+  }
+  dessinerVolet();
+}
+
+function dessinerVolet() {
+  const zone = document.getElementById('zone-volet');
+  if (!zone) return;
+  const html = volet.ouvert ? leVolet(volet.infos) : '';
+  if (html === volet.dessin) return; // déjà affiché tel quel : pas de nouvelle animation
+  volet.dessin = html;
+  zone.innerHTML = html;
+}
+
+function fermerVolet() {
+  clearTimeout(volet.minuterie);
+  volet.ouvert = false;
+  dessinerVolet();
+}
+
+// Déconnexion : le volet oublie ce qui a déjà été signalé.
+function reinitialiserVolet() {
+  fermerVolet();
+  volet.vus = {};
+  volet.infos = [];
+}
+
+const leVolet = (infos) => `
+  <section class="volet no-print" role="status">
+    <div class="volet-lignes">
+      ${infos.map((info) => `
+      <div class="volet-ligne">
+        <p>${esc(info.message)}</p>
+        <button class="btn petit secondaire" data-action="onglet" data-val="${info.onglet}">${esc(info.action)}</button>
+      </div>`).join('')}
+    </div>
+    <button class="volet-fermer" type="button" data-action="fermer-volet" aria-label="Fermer l’information">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+  </section>`;
+
+// Relève les avis, et ne redessine les enveloppes et la pastille que si quelque chose a changé. Le volet ne s'ouvre
+// que lorsqu'une information arrive.
 async function rafraichirAvis() {
   if (!etat.membre || !etat.api || etat.affiche) return;
   let avis;
@@ -805,9 +863,8 @@ async function rafraichirAvis() {
   if (signature === dernierAvis) return;
   dernierAvis = signature;
   const zoneEnveloppes = document.getElementById('zone-enveloppes');
-  const zoneBandeaux = document.getElementById('zone-bandeaux');
   if (zoneEnveloppes) zoneEnveloppes.innerHTML = enveloppes(avis);
-  if (zoneBandeaux) zoneBandeaux.innerHTML = bandeaux(avis);
+  majVolet(avis);
   const zoneOnglets = document.getElementById('zone-onglets');
   if (zoneOnglets) zoneOnglets.innerHTML = navigation(avis);
 }
@@ -824,6 +881,8 @@ function demarrerAvis() {
 // des mentions « Nouvelle » pendant cette visite. Si la mise à jour échoue, le repère précédent est gardé.
 async function ouvrirOnglet(onglet) {
   etat.onglet = onglet;
+  // Ouvrir l'écran d'une information, c'est la lire : le volet qui la signalait se referme.
+  if (volet.infos.some((info) => info.onglet === onglet)) fermerVolet();
   try {
     if (onglet === 'questions') etat.vuAvant.reponses = await etat.api.marquerVu('reponses');
     if (onglet === 'reception' && (await etat.api.estDestinataire())) {
@@ -1578,6 +1637,9 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'onglet':
         await ouvrirOnglet(val);
+        break;
+      case 'fermer-volet':
+        fermerVolet();
         break;
       case 'deconnexion':
         await etat.api.deconnexion();

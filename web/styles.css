@@ -317,6 +317,17 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .dispo-liste .dispo-jour { flex: 1 1 100%; font-weight: 600; }
 .dispo-liste select { width: auto; }
 
+/* Infos du jour, en haut de l'onglet Actualités : météo de la région, lien vers l'horoscope */
+.meteo-liste { list-style: none; margin: 0 0 10px; padding: 0; }
+.meteo-ligne {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0;
+  border-top: 1px solid #e5e8ee; color: inherit; text-decoration: none;
+}
+.meteo-ville { font-weight: 700; }
+.meteo-temp { font-weight: 700; font-size: 18px; text-align: right; }
+.meteo-detail { grid-column: 1 / -1; font-size: 14px; color: var(--gris); }
+.meteo p a { color: var(--bleu); }
+
 @media print {
   .no-print { display: none !important; }
   html, body { background: #fff; }

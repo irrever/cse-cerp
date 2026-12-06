@@ -921,6 +921,7 @@ async function afficherOnglet() {
   zone.innerHTML = `${notice}<p class="muet">Chargement…</p>`;
   try {
     zone.innerHTML = notice + (await VUES[etat.onglet]());
+    if (etat.onglet === 'actus') actualiserMeteo();
   } catch (e) {
     zone.innerHTML = `${notice}<p class="erreur">${esc(e.message)}</p>`;
   }
@@ -971,9 +972,126 @@ function vueInscription() {
   </section>`;
 }
 
+// ---------- infos du jour : météo de la région et lien vers l'horoscope (onglet Actualités) ----------
+// Une seule demande pour toutes les villes, au plus une fois par heure. Le dernier résultat reste sur l'appareil, pour
+// rester lisible hors connexion. Après un échec, on ne réessaie pas avant 30 minutes.
+const METEO_DELAI = 60 * 60 * 1000;
+const METEO_ATTENTE_APRES_ECHEC = 30 * 60 * 1000;
+const CLE_METEO = 'espace-cse-meteo';
+// Codes météo (WMO), tels que les renvoie Open-Meteo.
+const CIEL = {
+  0: 'ciel dégagé', 1: 'ciel peu nuageux', 2: 'éclaircies', 3: 'couvert', 45: 'brouillard', 48: 'brouillard givrant',
+  51: 'bruine faible', 53: 'bruine', 55: 'bruine forte', 56: 'bruine verglaçante', 57: 'bruine verglaçante forte',
+  61: 'pluie faible', 63: 'pluie', 65: 'pluie forte', 66: 'pluie verglaçante', 67: 'pluie verglaçante forte',
+  71: 'neige faible', 73: 'neige', 75: 'neige forte', 77: 'grains de neige',
+  80: 'averses faibles', 81: 'averses', 82: 'averses violentes', 85: 'averses de neige faibles', 86: 'averses de neige fortes',
+  95: 'orage', 96: 'orage avec grêle', 99: 'orage violent avec grêle',
+};
+const capitaliser = (texte) => (texte ? texte.charAt(0).toUpperCase() + texte.slice(1) : '');
+let meteo = null; // { quand, villes: [{ nom, lien, temperature, ciel, min, max }] }
+let meteoEchecLe = 0;
+let meteoEnCours = null; // la demande en cours : deux passages rapprochés sur l'onglet n'en lancent pas deux
+
+function lireMeteo() {
+  if (meteo) return meteo;
+  try { meteo = JSON.parse(localStorage.getItem(CLE_METEO) ?? 'null'); } catch (_) { meteo = null; }
+  return meteo;
+}
+
+async function chargerMeteo() {
+  const villes = CONFIG.meteo.villes;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${villes.map((v) => v.latitude).join(',')}`
+    + `&longitude=${villes.map((v) => v.longitude).join(',')}`
+    + '&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=Europe%2FParis';
+  const rep = await fetch(url);
+  if (!rep.ok) throw new Error(`météo : réponse ${rep.status}`);
+  const json = await rep.json();
+  const reponses = Array.isArray(json) ? json : [json];
+  if (reponses.length !== villes.length) throw new Error('météo : réponse incomplète');
+  return villes.map((v, i) => ({
+    nom: v.nom,
+    lien: v.lien,
+    temperature: reponses[i].current?.temperature_2m ?? null,
+    ciel: CIEL[reponses[i].current?.weather_code] ?? '',
+    min: reponses[i].daily?.temperature_2m_min?.[0] ?? null,
+    max: reponses[i].daily?.temperature_2m_max?.[0] ?? null,
+  }));
+}
+
+// Met les données à jour si elles datent d'une heure ou plus, puis les affiche. En cas d'échec, les dernières restent.
+async function actualiserMeteo() {
+  if (!meteoEnCours) meteoEnCours = mettreAJourMeteo().finally(() => { meteoEnCours = null; });
+  await meteoEnCours;
+  dessinerMeteo();
+}
+
+async function mettreAJourMeteo() {
+  const actuelle = lireMeteo();
+  const age = actuelle ? Date.now() - actuelle.quand : Infinity;
+  // Les données gardées ne correspondent plus à la liste des villes de config.js : on les remplace.
+  const villesChangees = !actuelle?.villes || actuelle.villes.length !== CONFIG.meteo.villes.length
+    || actuelle.villes.some((v, i) => v.nom !== CONFIG.meteo.villes[i].nom);
+  if ((age > METEO_DELAI || villesChangees) && Date.now() - meteoEchecLe > METEO_ATTENTE_APRES_ECHEC) {
+    try {
+      meteo = { quand: Date.now(), villes: await chargerMeteo() };
+      meteoEchecLe = 0;
+      try { localStorage.setItem(CLE_METEO, JSON.stringify(meteo)); } catch (_) { /* stockage indisponible : gardé en mémoire */ }
+    } catch (_) {
+      meteoEchecLe = Date.now(); // hors connexion, ou service indisponible
+    }
+  }
+}
+
+function dessinerMeteo() {
+  const zone = document.getElementById('meteo-villes');
+  if (!zone) return;
+  const donnees = lireMeteo();
+  if (!donnees) {
+    const liens = CONFIG.meteo.villes
+      .map((v) => `<a href="${esc(v.lien)}" target="_blank" rel="noopener noreferrer">${esc(v.nom)}</a>`)
+      .join(' · ');
+    zone.innerHTML = `<p class="meta">Météo indisponible pour le moment. Les prévisions restent consultables sur Météo-France : ${liens}.</p>`;
+    return;
+  }
+  const heure = new Date(donnees.quand).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const perimee = Date.now() - donnees.quand > METEO_DELAI;
+  zone.innerHTML = `
+    <ul class="meteo-liste">
+      ${donnees.villes.map((v) => `
+      <li>
+        <a class="meteo-ligne" href="${esc(v.lien)}" target="_blank" rel="noopener noreferrer">
+          <span class="meteo-ville">${esc(v.nom)}</span>
+          <span class="meteo-temp">${v.temperature == null ? '–' : `${Math.round(v.temperature)} °C`}</span>
+          <span class="meteo-detail">${esc(capitaliser(v.ciel))}${v.min == null ? '' : ` · min ${Math.round(v.min)} °C, max ${Math.round(v.max)} °C`}</span>
+        </a>
+      </li>`).join('')}
+    </ul>
+    <p class="meta">${perimee ? `Mise à jour impossible : dernières données reçues à ${heure}.` : `Mise à jour à ${heure}.`}</p>`;
+}
+
+// En haut de l'onglet : la météo (remplie juste après l'affichage) et l'horoscope, lien vers un site extérieur.
+function blocInfosDuJour() {
+  const { horoscope } = CONFIG;
+  return `
+  <section class="carte meteo" aria-labelledby="titre-meteo">
+    <h2 id="titre-meteo">Météo de la région</h2>
+    <div id="meteo-villes"><p class="muet">Chargement de la météo…</p></div>
+    <p class="meta">Données : <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Un clic sur une ville ouvre sa page sur Météo-France.</p>
+  </section>
+  <section class="carte horoscope" aria-labelledby="titre-horoscope">
+    <h2 id="titre-horoscope">Horoscope du jour</h2>
+    <p class="meta">Publié par ${esc(horoscope.libelle)}, un site extérieur qui s’ouvre dans un nouvel onglet.</p>
+    <a class="btn" href="${esc(horoscope.lien)}" target="_blank" rel="noopener noreferrer">Voir l’horoscope du jour</a>
+  </section>`;
+}
+
 async function vueActus() {
   const items = await etat.api.lister('actualites');
-  if (!items.length) return '<p class="muet">Aucune actualité pour le moment.</p>';
+  const liste = items.length ? await listeActus(items) : '<p class="muet">Aucune actualité pour le moment.</p>';
+  return blocInfosDuJour() + liste;
+}
+
+async function listeActus(items) {
   const images = await Promise.all(items.map((a) => etat.api.urlMedia(a.media_path)));
   return items.map((a, i) => `
     <article class="carte">
@@ -1862,6 +1980,8 @@ async function demarrer() {
   }
   await rendre();
   demarrerAvis();
+  // La météo se remet à jour pendant que l'onglet Actualités est ouvert ; le contrôle a lieu toutes les 10 minutes.
+  setInterval(() => { if (etat.membre && !etat.affiche && etat.onglet === 'actus') actualiserMeteo(); }, 10 * 60 * 1000);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

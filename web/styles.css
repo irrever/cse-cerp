@@ -242,6 +242,37 @@ details[open] > summary::after { transform: rotate(-135deg); }
 }
 @media (prefers-reduced-motion: reduce) { .volet { animation: none; } }
 
+/* Fenêtre d’installation : feuille qui monte du bas de l’écran (installation.js), au-dessus de tout le reste */
+.installation { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+.installation-fond { position: absolute; inset: 0; background: rgba(10, 34, 68, .45); animation: installation-fondu .2s ease-out; }
+.installation-feuille {
+  position: relative; box-sizing: border-box; width: 100%; max-width: 620px; max-height: 92vh; overflow-y: auto;
+  padding: 12px 20px calc(24px + env(safe-area-inset-bottom));
+  background: var(--blanc); color: #1c2430; border-radius: 20px 20px 0 0;
+  box-shadow: 0 -8px 24px rgba(10, 34, 68, .25); animation: installation-entree .25s ease-out;
+}
+.installation-feuille:focus { outline: none; }
+.installation-poignee { width: 40px; height: 4px; margin: 0 auto 16px; border-radius: 2px; background: #c9d0da; }
+.installation-entete { display: flex; gap: 14px; align-items: center; }
+.installation-icone { flex: none; width: 56px; height: 56px; border-radius: 14px; }
+.installation-titre { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--logo-marine); }
+.installation-sous { margin: 2px 0 0; font-size: 14px; color: var(--gris); }
+.installation-texte { margin: 16px 0 0; font-size: 16px; }
+.installation-principal { display: flex; width: 100%; min-height: 52px; margin-top: 18px; font-size: 17px; }
+.installation-aide { margin: 10px 0 0; font-size: 14px; color: var(--gris); }
+.installation-etapes { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.installation-etapes li { display: flex; gap: 12px; align-items: flex-start; font-size: 16px; }
+.installation-numero {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 13px;
+  background: var(--bleu); color: #fff; font-size: 14px; font-weight: 700;
+}
+.installation-liens { display: flex; justify-content: space-between; margin-top: 6px; }
+.installation-lien { min-height: 44px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 16px; color: var(--bleu); cursor: pointer; }
+.installation-lien.discret { font-size: 15px; color: var(--gris); }
+@keyframes installation-fondu { from { opacity: 0; } to { opacity: 1; } }
+@keyframes installation-entree { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .installation-fond, .installation-feuille { animation: none; } }
+
 /* Questions : chaque question forme un bloc, avec son état en tête, en couleur forte. La question est sur fond blanc ;
    la réponse est bleue, avec un filet. On voit tout de suite ce qui a été demandé et ce qui a été répondu. */
 .question-carte { padding: 0; overflow: hidden; }

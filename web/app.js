@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { qrcode } from './vendor/qrcode-generator.js';
+import { proposerInstallation } from './installation.js';
 
 // Espace CSE : application côté navigateur.
 // Deux sources de données, au même format : la démonstration (fictive, dans le navigateur)
@@ -2364,6 +2365,7 @@ async function demarrer() {
   }
   await rendre();
   demarrerAvis();
+  proposerInstallation();
   // La météo et les titres se remettent à jour pendant que l'onglet Info / météo est ouvert ; le contrôle a lieu toutes les 10 minutes.
   setInterval(() => { if (etat.membre && !etat.affiche && etat.onglet === 'info') actualiserInfos(); }, 10 * 60 * 1000);
   if ('serviceWorker' in navigator) {

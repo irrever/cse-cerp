@@ -2,7 +2,7 @@
 
 ## 1. Objet
 
-Application installable sur le téléphone du personnel de Cerp Dijon. Elle rassemble ce qui est aujourd'hui diffusé par affichettes et sur le site des offres du CSE : actualités, événements et offres partenaires. Elle permet aussi d'envoyer une question aux élus désignés.
+Application installable sur le téléphone du personnel de l’entreprise. Elle rassemble ce qui est aujourd'hui diffusé par affichettes et sur le site des offres du CSE : actualités, événements et offres partenaires. Elle permet aussi d'envoyer une question aux élus désignés.
 
 ## 2. Utilisateurs
 
@@ -71,7 +71,7 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 
 ## 8. Technique
 
-- Application web installable sur l'écran d'accueil (iPhone et Android), sans passage par un store.
+- Application web installable sur l'écran d'accueil (iPhone et Android), sans passage par un store. Sur téléphone, une fenêtre invite à l'installer tant qu'elle ne l'est pas : Android propose un bouton, iPhone donne les trois étapes. « Plus tard » la ferme pour la visite ; « Ne plus afficher » la retire sur ce téléphone.
 - Base de données, comptes et images : Supabase, projet dédié, région Europe.
 - Infos du jour : franceinfo (titres et photos), Open-Meteo (météo), horoscope.fr (liens seulement), Force Ouvrière (trois articles et leur photo, relevés dans `web/force-ouvriere.json`), sans compte ni clé. L’application n’envoie à Open-Meteo que les coordonnées de sept villes, sans nom ni identifiant ; chaque site reçoit l’adresse de connexion de l’appareil, comme tout site web. Conditions d’usage à régler avant la mise en service : Open-Meteo, gratuit pour un usage non commercial seulement, avec mention de la source ; franceinfo, dont les conditions interdisent l’accès automatisé pour réutiliser ses contenus sans accord écrit ; Force Ouvrière, dont le site interdit la reproduction sans accord préalable : le CSE déclare avoir cet accord, à conserver par écrit. Sans cet accord, il faudrait revenir au lien seul.
 - Création de compte : fonction serveur `inscrire`, appelée sans connexion. Elle ne crée un compte que pour une personne figurant sur la liste et n'ayant pas encore de compte. Elle ne précise jamais la raison d'un refus.

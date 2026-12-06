@@ -126,27 +126,26 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eef1f5; vertical-align: middle; }
 th { font-size: 13px; color: var(--gris); background: #f7f9fc; }
 
-/* Cartes à imprimer : format carte de crédit (85,6 × 54 mm) */
-.zone-cartes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
-.carte-imprimable {
-  width: 85.6mm; height: 54mm; padding: 4mm;
-  display: flex; flex-direction: column; justify-content: space-between;
-  overflow: hidden; background: #fff; color: #000;
-  border: 1px dashed #8a8f98; border-radius: 3mm; font-size: 10pt;
+/* Affiche d'inscription : grand QR code, à imprimer */
+.affiche {
+  display: grid; justify-items: center; gap: 16px;
+  padding: 24px 16px; text-align: center;
 }
-.carte-imprimable h3 { margin: 0; font-size: 11pt; color: var(--bleu); }
-.carte-imprimable .nom { font-size: 12pt; font-weight: 700; }
-.carte-imprimable .cle { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12pt; font-weight: 700; }
-.carte-imprimable small { font-size: 7.5pt; color: #333; }
-.carte-imprimable .corps { display: flex; gap: 3mm; flex: 1; min-height: 0; }
-.carte-imprimable .textes { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.carte-imprimable .qr { flex: none; width: 24mm; height: 24mm; }
-.carte-imprimable .qr svg { display: block; width: 100%; height: 100%; }
+.affiche h1 { margin: 0; font-size: 26px; color: var(--bleu); }
+.affiche h2 { margin: 0; font-size: 24px; }
+.affiche .qr-affiche { width: min(78vw, 340px); }
+.affiche .qr-affiche svg { display: block; width: 100%; height: auto; }
+.affiche ol { margin: 0; padding-left: 22px; text-align: left; font-size: 18px; }
+.affiche li + li { margin-top: 6px; }
+.affiche p { margin: 0; }
+.affiche .adresse { font-size: 13px; color: var(--gris); word-break: break-all; }
+.entreprise { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+.entete .entreprise { font-size: 13px; font-weight: 500; opacity: .85; }
 
 @media print {
   .no-print { display: none !important; }
   html, body { background: #fff; }
   #app { max-width: none; padding: 0; }
-  .zone-cartes { gap: 5mm; margin: 0; }
-  .carte-imprimable { border: 0.2mm solid #777; break-inside: avoid; }
+  .affiche { padding-top: 10mm; }
+  .affiche .qr-affiche { width: 110mm; }
 }

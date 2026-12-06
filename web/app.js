@@ -8,11 +8,12 @@ import { qrcode } from './vendor/qrcode-generator.js';
 const ROLES = { salarie: 'Salarié', editeur: 'Élu éditeur', admin: 'Administrateur' };
 const SUJETS = { droit_travail: 'Droit du travail', fiche_paie: 'Fiche de paie', autre: 'Autre sujet' };
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ECHEC_CONNEXION = 'Nom, prénom ou code incorrect.';
+const REFUS_INSCRIPTION = 'Inscription impossible : vérifiez votre nom et votre prénom, ou demandez à un administrateur de vérifier la liste du personnel. Si vous avez déjà un compte, connectez-vous.';
 const app = document.getElementById('app');
 const etat = {
-  api: null, membre: null, onglet: 'actus', filtre: '',
-  cartes: null, edition: null, flash: null, cache: {}, membres: [],
-  identifiantPre: '', avisConnexion: '',
+  api: null, membre: null, ecran: 'connexion', onglet: 'actus', filtre: '',
+  affiche: false, invitation: null, preremplissage: null, edition: null, flash: null, cache: {}, membres: [],
 };
 
 // ---------- utilitaires ----------
@@ -23,7 +24,6 @@ const paragraphe = (v) => esc(v).replace(/\n/g, '<br>');
 const texte = (v) => String(v ?? '').trim();
 const nettoyer = (v) => String(v ?? '').toUpperCase().replace(/[\s-]/g, '');
 const aleatoire = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (o) => ALPHABET[o % ALPHABET.length]).join('');
-const formaterCode = (c) => `${c.slice(0, 4)}-${c.slice(4)}`;
 const dateLongue = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 const dateHeure = (d) => (d ? new Date(d).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : '');
 const versChampLocal = (iso) => {
@@ -34,6 +34,25 @@ const versChampLocal = (iso) => {
 const estEditeur = () => ['editeur', 'admin'].includes(etat.membre?.role);
 const estAdmin = () => etat.membre?.role === 'admin';
 const flash = (message, type = 'succes') => { etat.flash = { message, type }; };
+
+// Identifiant technique « nom.prenom » : minuscules, sans accent, espace ni signe. Il retrouve la personne
+// sur la liste et sert d'identifiant de connexion. Même règle que identifiantDe() côté serveur.
+const radical = (v) => String(v ?? '')
+  .replace(/œ/gi, 'oe').replace(/æ/gi, 'ae')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const identifiantDe = (nom, prenom) => {
+  const n = radical(nom);
+  const p = radical(prenom);
+  return n && p ? `${n}.${p}` : '';
+};
+
+// Code personnel : 6 chiffres, lu dans le formulaire.
+function lireCodePersonnel(fd) {
+  const code = String(fd.get('code') ?? '').trim();
+  if (!/^\d{6}$/.test(code)) throw new Error('Le code personnel comporte exactement 6 chiffres.');
+  return code;
+}
 
 // Réduit une photo (jusqu'à 1200 px, JPEG) avant envoi : plus léger sur le réseau.
 async function compresserImage(fichier, max = 1200) {
@@ -58,7 +77,7 @@ async function compresserImage(fichier, max = 1200) {
 }
 
 // ---------- source 1 : démonstration (données fictives) ----------
-const CLE_DEMO = 'espace-cse-demo-v2';
+const CLE_DEMO = 'espace-cse-demo-v3';
 
 const visuel = (titre, sous, couleur) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">`
@@ -71,12 +90,18 @@ const visuel = (titre, sous, couleur) => {
 };
 
 function semerDemo() {
+  // Une personne de la liste : inscrite (code 123456) ou pas encore inscrite.
+  const membre = (id, nom, prenom, role, inscrit) => ({
+    id, identifiant: identifiantDe(nom, prenom), nom, prenom, role, actif: true,
+    inscrit, code: inscrit ? '123456' : null, cree_le: '2026-11-02T09:00:00.000Z',
+  });
   const d = {
     session: null,
     membres: [
-      { id: 'demo-admin', identifiant: 'ADM001', code: 'DEMO2026', nom: 'Démo', prenom: 'Administrateur', role: 'admin', actif: true, doit_changer_code: false },
-      { id: 'demo-editeur', identifiant: 'ED0001', code: 'DEMO2026', nom: 'Démo', prenom: 'Élu éditeur', role: 'editeur', actif: true, doit_changer_code: false },
-      { id: 'demo-salarie', identifiant: 'SAL001', code: 'DEMO2026', nom: 'Démo', prenom: 'Salarié', role: 'salarie', actif: true, doit_changer_code: true },
+      membre('demo-admin', 'Démo', 'Administrateur', 'admin', true),
+      membre('demo-editeur', 'Démo', 'Élu éditeur', 'editeur', true),
+      membre('demo-salarie', 'Démo', 'Salarié', 'salarie', true),
+      membre('demo-lea', 'Dupont', 'Léa', 'salarie', false),
     ],
     destinataires: ['demo-admin'],
     demandes: [
@@ -123,7 +148,7 @@ function apiDemo() {
   const publique = ({ code, ...reste }) => reste;
   const exiger = (d) => {
     const m = moi(d);
-    if (!m || !m.actif) throw new Error('Session expirée, reconnectez-vous.');
+    if (!m || !m.actif || !m.inscrit) throw new Error('Session expirée, reconnectez-vous.');
     return m;
   };
   const exigerEditeur = (d) => {
@@ -139,7 +164,7 @@ function apiDemo() {
   // Désignation pour recevoir les questions : même règle que dans la base (table destinataires_demandes).
   const designe = (d) => {
     const m = moi(d);
-    return Boolean(m && m.actif && d.destinataires.includes(m.id));
+    return Boolean(m && m.actif && m.inscrit && d.destinataires.includes(m.id));
   };
   const exigerDestinataire = (d) => {
     const m = exiger(d);
@@ -158,22 +183,27 @@ function apiDemo() {
 
     async session() {
       const m = moi(lireDemo());
-      return m && m.actif ? publique(m) : null;
+      return m && m.actif && m.inscrit ? publique(m) : null;
     },
-    async connexion(identifiant, code) {
+    async connexion(nom, prenom, code) {
       const d = lireDemo();
-      const m = d.membres.find((x) => x.identifiant === nettoyer(identifiant) && x.code === nettoyer(code) && x.actif);
-      if (!m) throw new Error('Identifiant ou code incorrect.');
+      const identifiant = identifiantDe(nom, prenom);
+      const m = identifiant && d.membres.find((x) => x.identifiant === identifiant && x.inscrit && x.actif && x.code === nettoyer(code));
+      if (!m) throw new Error(ECHEC_CONNEXION);
       d.session = m.id;
       ecrireDemo(d);
       return publique(m);
     },
-    async changerCode(code) {
+    async inscrire(nom, prenom, code) {
       const d = lireDemo();
-      const m = exiger(d);
+      const identifiant = identifiantDe(nom, prenom);
+      const m = identifiant && d.membres.find((x) => x.identifiant === identifiant);
+      if (!m || m.inscrit || !m.actif) throw new Error(REFUS_INSCRIPTION);
       m.code = nettoyer(code);
-      m.doit_changer_code = false;
+      m.inscrit = true;
+      d.session = m.id;
       ecrireDemo(d);
+      return publique(m);
     },
     async deconnexion() {
       const d = lireDemo();
@@ -217,32 +247,38 @@ function apiDemo() {
         .map((m) => ({ ...publique(m), destinataire: d.destinataires.includes(m.id) }))
         .sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.prenom.localeCompare(b.prenom, 'fr'));
     },
-    async creerMembres(personnes) {
+    async ajouter(personnes, role) {
       const d = lireDemo();
       exigerAdmin(d);
-      const resultats = personnes.map((p) => {
-        let identifiant;
-        do { identifiant = aleatoire(6); } while (d.membres.some((m) => m.identifiant === identifiant));
-        const code = aleatoire(8);
+      const maintenant = new Date().toISOString();
+      const existants = [];
+      let ajoutes = 0;
+      for (const p of personnes) {
+        const identifiant = identifiantDe(p.nom, p.prenom);
+        if (!identifiant) throw new Error('Nom ou prénom non reconnu.');
+        if (d.membres.some((m) => m.identifiant === identifiant)) {
+          existants.push(`${p.nom} ${p.prenom}`);
+          continue;
+        }
         d.membres.push({
-          id: aleatoire(20).toLowerCase(), identifiant, code,
-          nom: p.nom, prenom: p.prenom, role: p.role, actif: true, doit_changer_code: true,
+          id: aleatoire(20).toLowerCase(), identifiant, nom: p.nom, prenom: p.prenom,
+          role, actif: true, inscrit: false, code: null, cree_le: maintenant,
         });
-        return { identifiant, code: formaterCode(code), nom: p.nom, prenom: p.prenom };
-      });
+        ajoutes += 1;
+      }
       ecrireDemo(d);
-      return { resultats, erreurs: [] };
+      return { ajoutes, existants };
     },
-    async nouveauCode(id) {
+    async reinitialiser(id) {
       const d = lireDemo();
       exigerAdmin(d);
+      if (id === d.session) throw new Error('Vous ne pouvez pas réinitialiser votre propre compte.');
       const m = trouver(d, id);
       if (!m) throw new Error('Personne introuvable.');
-      const code = aleatoire(8);
-      m.code = code;
-      m.doit_changer_code = true;
+      m.inscrit = false;
+      m.code = null;
+      d.destinataires = d.destinataires.filter((x) => x !== id);
       ecrireDemo(d);
-      return { identifiant: m.identifiant, code: formaterCode(code) };
     },
     async changerRole(id, role) {
       const d = lireDemo();
@@ -305,7 +341,9 @@ function apiDemo() {
     async changerDestinataire(id, actif) {
       const d = lireDemo();
       exigerAdmin(d);
-      if (!trouver(d, id)) throw new Error('Personne introuvable.');
+      const m = trouver(d, id);
+      if (!m) throw new Error('Personne introuvable.');
+      if (actif && !m.inscrit) throw new Error('Cette personne doit d’abord créer son compte.');
       d.destinataires = d.destinataires.filter((x) => x !== id);
       if (actif) d.destinataires.push(id);
       ecrireDemo(d);
@@ -315,7 +353,7 @@ function apiDemo() {
 
 // ---------- source 2 : Supabase (réel) ----------
 function apiSupabase(sb) {
-  const courriel = (identifiant) => `${nettoyer(identifiant).toLowerCase()}@${CONFIG.domaineEmail}`;
+  const courriel = (nom, prenom) => `${identifiantDe(nom, prenom)}@${CONFIG.domaineEmail}`;
 
   const moi = async () => {
     const { data: { user }, error: erreurUtilisateur } = await sb.auth.getUser();
@@ -329,13 +367,16 @@ function apiSupabase(sb) {
     return data;
   };
 
+  // Message lisible renvoyé par une fonction serveur (ou message de secours).
+  const messageErreur = async (error) => {
+    let message = error.message;
+    try { message = (await error.context.json()).erreur || message; } catch (_) { /* réponse non JSON */ }
+    return message;
+  };
+
   const fonction = async (action, corps = {}) => {
     const { data, error } = await sb.functions.invoke('admin-membres', { body: { action, ...corps } });
-    if (error) {
-      let message = error.message;
-      try { message = (await error.context.json()).erreur || message; } catch (_) { /* réponse non JSON */ }
-      throw new Error(message);
-    }
+    if (error) throw new Error(await messageErreur(error));
     return data;
   };
 
@@ -347,16 +388,18 @@ function apiSupabase(sb) {
       if (!data.session) return null;
       try { return await moi(); } catch (_) { return null; }
     },
-    async connexion(identifiant, code) {
-      const { error } = await sb.auth.signInWithPassword({ email: courriel(identifiant), password: nettoyer(code) });
-      if (error) throw new Error('Identifiant ou code incorrect.');
+    async connexion(nom, prenom, code) {
+      const { error } = await sb.auth.signInWithPassword({ email: courriel(nom, prenom), password: nettoyer(code) });
+      if (error) throw new Error(ECHEC_CONNEXION);
       return moi();
     },
-    async changerCode(code) {
-      const { error } = await sb.auth.updateUser({ password: nettoyer(code) });
-      if (error) throw new Error('Le code n’a pas pu être enregistré. Réessayez.');
-      const { error: erreurProfil } = await sb.rpc('valider_nouveau_code');
-      if (erreurProfil) throw new Error('Code enregistré, mais la mise à jour du profil a échoué. Réessayez.');
+    async inscrire(nom, prenom, code) {
+      const { error } = await sb.functions.invoke('inscrire', { body: { nom, prenom, code } });
+      if (error) throw new Error(await messageErreur(error));
+      // Le compte existe : on ouvre la session tout de suite, sur ce téléphone.
+      const { error: erreurConnexion } = await sb.auth.signInWithPassword({ email: courriel(nom, prenom), password: code });
+      if (erreurConnexion) throw new Error('Votre compte est créé. Connectez-vous avec votre nom, votre prénom et votre code personnel.');
+      return moi();
     },
     async deconnexion() { await sb.auth.signOut(); },
 
@@ -390,13 +433,13 @@ function apiSupabase(sb) {
 
     async membres() {
       const [{ data, error }, { data: designes, error: erreurDesignes }] = await Promise.all([
-        sb.from('membres').select('*').order('nom'),
+        sb.from('membres').select('*').order('nom').order('prenom'),
         sb.from('destinataires_demandes').select('membre_id'),
       ]);
       if (error) throw error;
       if (erreurDesignes) throw erreurDesignes;
       const ids = new Set(designes.map((x) => x.membre_id));
-      return data.map((m) => ({ ...m, destinataire: ids.has(m.id) }));
+      return data.map((m) => ({ ...m, inscrit: m.user_id !== null, destinataire: ids.has(m.id) }));
     },
     async estDestinataire() {
       const { data, error } = await sb.rpc('est_destinataire');
@@ -426,8 +469,8 @@ function apiSupabase(sb) {
         : await sb.from('destinataires_demandes').delete().eq('membre_id', id);
       if (error) throw error;
     },
-    creerMembres: (personnes) => fonction('creer', { personnes }),
-    nouveauCode: (id) => fonction('reinitialiser', { membre_id: id }),
+    ajouter: (personnes, role) => fonction('ajouter', { personnes, role }),
+    reinitialiser: (id) => fonction('reinitialiser', { membre_id: id }),
     changerRole: (id, role) => fonction('role', { membre_id: id, role }),
     changerStatut: (id, actif) => fonction('statut', { membre_id: id, actif }),
     supprimerMembre: (id) => fonction('supprimer', { membre_id: id }),
@@ -452,8 +495,19 @@ const VUES = {
 };
 
 async function rendre() {
-  if (!etat.membre) { app.innerHTML = vueConnexion(); return; }
-  if (etat.membre.doit_changer_code) { app.innerHTML = vueNouveauCode(); return; }
+  if (!etat.membre) {
+    app.innerHTML = etat.ecran === 'inscription' ? vueInscription() : vueConnexion();
+    if (etat.ecran === 'inscription' && etat.preremplissage) {
+      const formulaire = app.querySelector('form[data-form="inscription"]');
+      formulaire.elements.namedItem('nom').value = etat.preremplissage.nom;
+      formulaire.elements.namedItem('prenom').value = etat.preremplissage.prenom;
+    }
+    return;
+  }
+  if (etat.affiche && !estAdmin()) etat.affiche = false;
+  if (etat.affiche) { app.innerHTML = vueAffiche(); return; }
+  if (etat.invitation && !estAdmin()) etat.invitation = null;
+  if (etat.invitation) { app.innerHTML = vueInvitation(); return; }
   if ((etat.onglet === 'publier' && !estEditeur()) || (etat.onglet === 'membres' && !estAdmin())) {
     etat.onglet = 'actus';
   }
@@ -461,6 +515,7 @@ async function rendre() {
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
       <div>
+        <p class="entreprise">${esc(CONFIG.entreprise)}</p>
         <h1>${esc(CONFIG.nomAppli)}</h1>
         <small>${esc(etat.membre.prenom)} ${esc(etat.membre.nom)} · ${esc(ROLES[etat.membre.role] ?? '')}</small>
       </div>
@@ -495,39 +550,46 @@ async function afficherOnglet() {
 
 function vueConnexion() {
   const aide = etat.api?.mode === 'demo'
-    ? '<p class="meta">Démonstration : identifiants ADM001 (administrateur), ED0001 (élu éditeur) ou SAL001 (premier accès), code DEMO2026.</p>'
+    ? '<p class="meta">Démonstration : Démo Administrateur, Démo Élu éditeur ou Démo Salarié, code 123456. Léa Dupont figure sur la liste sans compte : elle peut le créer.</p>'
     : '';
   return `
   <section class="connexion">
+    <p class="entreprise">${esc(CONFIG.entreprise)}</p>
     <h1>${esc(CONFIG.nomAppli)}</h1>
-    ${etat.avisConnexion ? `<p class="erreur">${esc(etat.avisConnexion)}</p>` : ''}
-    <p class="muet">Connectez-vous avec l’identifiant et le code de votre carte.</p>
+    <p class="muet">Connectez-vous avec votre nom, votre prénom et votre code personnel.</p>
     <form class="formulaire" data-form="connexion">
-      <label>Identifiant <input name="identifiant" value="${esc(etat.identifiantPre)}" autocomplete="username" autocapitalize="characters" spellcheck="false" required></label>
-      <label>Code <input name="code" type="password" autocomplete="current-password" autocapitalize="characters" spellcheck="false" required></label>
+      <label>Nom <input name="nom" autocomplete="family-name" autocapitalize="words" required></label>
+      <label>Prénom <input name="prenom" autocomplete="given-name" autocapitalize="words" required></label>
+      <label>Code personnel
+        <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required>
+      </label>
       <button class="btn" type="submit">Se connecter</button>
       <p class="message" role="alert"></p>
     </form>
+    <button class="btn secondaire" data-action="voir-inscription">Créer mon compte</button>
     ${aide}
   </section>`;
 }
 
-function vueNouveauCode() {
+function vueInscription() {
   return `
   <section class="connexion">
-    <h1>Bienvenue</h1>
-    <p class="muet">Choisissez votre code personnel à 6 chiffres. Il remplacera le code de votre carte.</p>
-    <form class="formulaire" data-form="nouveau-code">
+    <p class="entreprise">${esc(CONFIG.entreprise)}</p>
+    <h1>Créer mon compte</h1>
+    <p class="muet">Indiquez votre nom et votre prénom, tels qu’ils figurent sur la liste du personnel. Puis choisissez votre code personnel à 6 chiffres : il vous servira à vous reconnecter. Ne le communiquez à personne.</p>
+    <form class="formulaire" data-form="inscription">
+      <label>Nom <input name="nom" autocomplete="family-name" autocapitalize="words" required></label>
+      <label>Prénom <input name="prenom" autocomplete="given-name" autocapitalize="words" required></label>
       <label>Code personnel (6 chiffres)
         <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required>
       </label>
       <label>Confirmez le code
         <input name="confirmation" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required>
       </label>
-      <button class="btn" type="submit">Enregistrer mon code</button>
+      <button class="btn" type="submit">Créer mon compte</button>
       <p class="message" role="alert"></p>
     </form>
-    <button class="btn secondaire" data-action="deconnexion">Annuler</button>
+    <button class="btn secondaire" data-action="voir-connexion">J’ai déjà un compte</button>
   </section>`;
 }
 
@@ -689,41 +751,58 @@ function formQuestion() {
   </form>`;
 }
 
+// ---------- personnes (administrateurs) ----------
 async function vueMembres() {
-  if (etat.cartes) return vueCartes(etat.cartes);
   etat.membres = await etat.api.membres();
   const roles = Object.entries(ROLES).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  const sansCompte = etat.membres.filter((m) => !m.inscrit).length;
   return `
   <section class="bloc">
-    <h2>Ajouter des personnes</h2>
-    <form class="formulaire" data-form="creer-membres">
+    <h2>Affiche d’inscription</h2>
+    <p class="meta">Affichez ce QR code au travail. Chacun le scanne, indique son nom et son prénom, puis choisit son code personnel. Aucun identifiant ni code n’est imprimé.</p>
+    <div class="actions"><button class="btn" data-action="ouvrir-affiche">Afficher le QR code</button></div>
+  </section>
+  <section class="bloc">
+    <h2>Ajouter une personne</h2>
+    <form class="formulaire" data-form="ajouter-une-personne">
+      <label>Nom <input name="nom" required autocapitalize="words"></label>
+      <label>Prénom <input name="prenom" required autocapitalize="words"></label>
+      <label>Rôle <select name="role">${roles}</select></label>
+      <button class="btn" type="submit">Ajouter et afficher le QR code</button>
+      <p class="message" role="alert"></p>
+    </form>
+    <p class="meta">Le QR code s’affiche aussitôt : envoyez-le à la personne, ou faites-le scanner directement. Dès qu’elle a créé son compte, la liste indique « Créé ».</p>
+  </section>
+  <section class="bloc">
+    <h2>Ajouter plusieurs personnes (liste)</h2>
+    <form class="formulaire" data-form="ajouter-personnes">
       <label>Une personne par ligne, au format NOM;Prénom
         <textarea name="liste" rows="6" required></textarea>
       </label>
       <label>Rôle <select name="role">${roles}</select></label>
-      <button class="btn" type="submit">Créer les comptes et préparer les cartes</button>
+      <button class="btn" type="submit">Ajouter à la liste</button>
       <p class="message" role="alert"></p>
     </form>
-    <p class="meta">100 personnes au maximum par envoi. Intérimaires et CDD : même procédure. Au départ d’une personne, désactivez-la ou supprimez-la.</p>
+    <p class="meta">100 personnes au maximum par envoi. Une personne déjà sur la liste n’est pas ajoutée une seconde fois. Intérimaires et CDD : même procédure. Au départ d’une personne, désactivez-la ou supprimez-la.</p>
   </section>
   <section class="bloc">
     <h2>Personnes (${etat.membres.length})</h2>
-    <p class="meta">Cochez « Questions » pour désigner les personnes qui reçoivent les questions du personnel. Un administrateur ne lit ces questions que s’il est lui-même désigné. Les désignations se modifient à tout moment.</p>
-    <label>Rechercher <input data-input="filtre" value="${esc(etat.filtre)}" placeholder="Nom, prénom ou identifiant"></label>
+    <p class="meta">${sansCompte} personne(s) de la liste n’ont pas encore créé leur compte. Cochez « Questions » pour désigner les personnes qui reçoivent les questions du personnel : seules les personnes ayant créé leur compte peuvent être désignées. Un administrateur ne lit ces questions que s’il est lui-même désigné.</p>
+    <label>Rechercher <input data-input="filtre" value="${esc(etat.filtre)}" placeholder="Nom ou prénom"></label>
     <div class="tableau" id="liste-membres">${tableauMembres()}</div>
   </section>`;
 }
 
 function tableauMembres() {
   const f = etat.filtre.trim().toLowerCase();
-  const liste = etat.membres.filter((m) => !f || `${m.nom} ${m.prenom} ${m.identifiant}`.toLowerCase().includes(f));
+  const liste = etat.membres.filter((m) => !f || `${m.nom} ${m.prenom}`.toLowerCase().includes(f));
   if (!liste.length) return '<p class="muet" style="padding:12px">Aucune personne trouvée.</p>';
   const roles = (m) => Object.entries(ROLES)
     .map(([v, l]) => `<option value="${v}" ${m.role === v ? 'selected' : ''}>${esc(l)}</option>`)
     .join('');
   return `
   <table>
-    <thead><tr><th>Nom</th><th>Prénom</th><th>Identifiant</th><th>Rôle</th><th>Statut</th><th>Questions</th><th></th></tr></thead>
+    <thead><tr><th>Nom</th><th>Prénom</th><th>Rôle</th><th>Compte</th><th>Questions</th><th></th></tr></thead>
     <tbody>
       ${liste.map((m) => {
         const soi = m.id === etat.membre.id;
@@ -731,13 +810,16 @@ function tableauMembres() {
         <tr>
           <td>${esc(m.nom)}</td>
           <td>${esc(m.prenom)}</td>
-          <td><code>${esc(m.identifiant)}</code></td>
-          <td><select data-change="role" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>${roles(m)}</select></td>
-          <td>${m.actif ? 'Actif' : '<span class="badge">Désactivé</span>'}</td>
-          <td><input type="checkbox" data-change="destinataire" data-id="${esc(m.id)}" ${m.destinataire ? 'checked' : ''} aria-label="Reçoit les questions du personnel"></td>
+          <td><select data-change="role" data-id="${esc(m.id)}" aria-label="Rôle" ${soi ? 'disabled' : ''}>${roles(m)}</select></td>
+          <td>
+            ${m.inscrit ? 'Créé' : '<span class="badge">Pas encore créé</span>'}
+            ${m.actif ? '' : '<span class="badge">Désactivé</span>'}
+          </td>
+          <td><input type="checkbox" data-change="destinataire" data-id="${esc(m.id)}" ${m.destinataire ? 'checked' : ''} ${m.inscrit ? '' : 'disabled'} aria-label="Reçoit les questions du personnel"></td>
           <td>
             <div class="actions">
-              <button class="btn petit secondaire" data-action="nouveau-code" data-id="${esc(m.id)}">Nouveau code</button>
+              ${m.inscrit ? `<button class="btn petit secondaire" data-action="reinitialiser" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>Réinitialiser le compte</button>` : ''}
+              ${m.inscrit ? '' : `<button class="btn petit secondaire" data-action="qr-personne" data-id="${esc(m.id)}">QR code</button>`}
               <button class="btn petit secondaire" data-action="statut" data-id="${esc(m.id)}" data-val="${m.actif ? '0' : '1'}" ${soi ? 'disabled' : ''}>${m.actif ? 'Désactiver' : 'Réactiver'}</button>
               <button class="btn petit danger" data-action="supprimer-membre" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>Supprimer</button>
             </div>
@@ -748,40 +830,80 @@ function tableauMembres() {
   </table>`;
 }
 
-function vueCartes(liste) {
-  const adresse = location.origin + location.pathname;
+// ---------- affiche d'inscription (QR code) ----------
+// Le QR code ouvre l'application sur l'écran de création de compte. Il ne contient aucun secret.
+function vueAffiche() {
+  const lien = `${location.origin}${location.pathname}#inscription`;
   return `
-  <section class="bloc">
+  <section class="affiche">
     <div class="actions no-print">
-      <button class="btn" data-action="imprimer">Imprimer les cartes</button>
-      <button class="btn secondaire" data-action="fermer-cartes">Terminé</button>
+      <button class="btn" data-action="imprimer">Imprimer</button>
+      <button class="btn secondaire" data-action="fermer-affiche">Retour</button>
     </div>
-    <p class="meta no-print">Les codes ne seront plus affichés après cette page. Pour un nouveau code, utilisez « Nouveau code » dans la liste. Le QR code reprend le code de la carte : remettez-la en main propre.</p>
-    <div class="zone-cartes">
-      ${liste.map((p) => `
-      <div class="carte-imprimable">
-        <div class="corps">
-          <div class="textes">
-            <h3>${esc(CONFIG.nomAppli)}</h3>
-            <div class="nom">${esc(p.prenom)} ${esc(p.nom)}</div>
-            <div>Identifiant : <span class="cle">${esc(p.identifiant)}</span></div>
-            <div>Code : <span class="cle">${esc(p.code)}</span></div>
-          </div>
-          <div class="qr">${qrConnexion(p, adresse)}</div>
-        </div>
-        <small>Scannez le QR code, ou ouvrez ${esc(adresse)}. Puis choisissez votre code personnel à 6 chiffres.</small>
-      </div>`).join('')}
-    </div>
+    <p class="entreprise">${esc(CONFIG.entreprise)}</p>
+    <h1>${esc(CONFIG.nomAppli)}</h1>
+    <h2>Créez votre compte</h2>
+    <div class="qr-affiche">${qrInscription(lien)}</div>
+    <ol>
+      <li>Scannez ce code avec l’appareil photo de votre téléphone.</li>
+      <li>Indiquez votre nom et votre prénom.</li>
+      <li>Choisissez votre code personnel à 6 chiffres.</li>
+    </ol>
+    <p>Vous devez figurer sur la liste du personnel. Un seul compte par personne.</p>
+    <p class="adresse">${esc(lien)}</p>
   </section>`;
 }
 
-// QR code de la carte, généré dans le navigateur de l'administrateur : aucun service externe ne reçoit les codes.
-function qrConnexion(p, adresse) {
-  const lien = `${adresse}#i=${encodeURIComponent(p.identifiant)}&c=${encodeURIComponent(p.code.replace(/-/g, ''))}`;
+// ---------- personne ajoutée : QR code à envoyer ou à scanner ----------
+// Lien d'inscription d'une personne : nom et prénom sont déjà remplis. Aucun code n'y figure.
+const lienPersonne = (nom, prenom) => `${location.origin}${location.pathname}#inscription?${new URLSearchParams({ nom, prenom })}`;
+
+function vueInvitation() {
+  const { nom, prenom } = etat.invitation;
+  const lien = lienPersonne(nom, prenom);
+  const partage = typeof navigator.share === 'function'
+    ? '<button class="btn" data-action="partager-invitation">Envoyer le lien</button>'
+    : '';
+  return `
+  <section class="affiche">
+    <div class="actions no-print">
+      ${partage}
+      <button class="btn secondaire" data-action="copier-invitation">Copier le lien</button>
+      <button class="btn secondaire" data-action="fermer-invitation">Retour</button>
+    </div>
+    <p id="message-invitation" class="message no-print" role="status"></p>
+    <p class="entreprise">${esc(CONFIG.entreprise)}</p>
+    <h1>${esc(CONFIG.nomAppli)}</h1>
+    <h2>${esc(prenom)} ${esc(nom)}</h2>
+    <div class="qr-affiche">${qrInscription(lien)}</div>
+    <ol>
+      <li>Scannez ce code avec l’appareil photo du téléphone.</li>
+      <li>Vérifiez le nom et le prénom, déjà indiqués.</li>
+      <li>Choisissez votre code personnel à 6 chiffres.</li>
+    </ol>
+    <p class="adresse">${esc(lien)}</p>
+  </section>`;
+}
+
+async function ajouterUneDepuisFormulaire(fd) {
+  const nom = texte(fd.get('nom'));
+  const prenom = texte(fd.get('prenom'));
+  const role = String(fd.get('role') || 'salarie');
+  if (!nom || !prenom) throw new Error('Indiquez le nom et le prénom.');
+  if (!identifiantDe(nom, prenom)) throw new Error('Nom ou prénom non reconnu.');
+  if (!ROLES[role]) throw new Error('Rôle inconnu.');
+  const { ajoutes } = await etat.api.ajouter([{ nom, prenom }], role);
+  if (!ajoutes) throw new Error('Cette personne est déjà sur la liste. Utilisez « QR code » dans sa ligne.');
+  etat.invitation = { nom, prenom };
+  await rendre();
+}
+
+// QR code généré dans le navigateur : aucun service externe n'est sollicité.
+function qrInscription(lien) {
   const qr = qrcode(0, 'M');
   qr.addData(lien);
   qr.make();
-  return qr.createSvgTag({ cellSize: 2, scalable: true, alt: 'QR code de connexion' });
+  return qr.createSvgTag({ cellSize: 8, scalable: true, alt: 'QR code pour créer son compte' });
 }
 
 // ---------- actions ----------
@@ -816,23 +938,22 @@ async function enregistrerContenu(fd, table) {
   await afficherOnglet();
 }
 
-async function creerDepuisFormulaire(fd) {
+async function ajouterDepuisFormulaire(fd) {
   const lignes = String(fd.get('liste') ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
   if (!lignes.length) throw new Error('Saisissez au moins une personne.');
   if (lignes.length > 100) throw new Error('100 personnes au maximum par envoi.');
   const role = String(fd.get('role') || 'salarie');
+  if (!ROLES[role]) throw new Error('Rôle inconnu.');
   const personnes = lignes.map((ligneTexte, i) => {
     const [nom = '', prenom = ''] = ligneTexte.split(';').map((x) => x.trim());
     if (!nom || !prenom) throw new Error(`Ligne ${i + 1} : écrivez NOM;Prénom.`);
-    return { nom, prenom, role };
+    if (!identifiantDe(nom, prenom)) throw new Error(`Ligne ${i + 1} : nom ou prénom non reconnu.`);
+    return { nom, prenom };
   });
-  const { resultats, erreurs } = await etat.api.creerMembres(personnes);
-  etat.cartes = resultats;
-  if (erreurs.length) {
-    flash(`${resultats.length} compte(s) créé(s), ${erreurs.length} en échec : ${erreurs.map((e) => `${e.nom} ${e.prenom}`).join(', ')}.`, 'erreur');
-  } else {
-    flash(`${resultats.length} compte(s) créé(s). Imprimez les cartes avant de quitter cette page.`);
-  }
+  const { ajoutes, existants } = await etat.api.ajouter(personnes, role);
+  const details = existants.length ? ` Déjà sur la liste, non ajoutées : ${existants.join(', ')}.` : '';
+  const suite = ajoutes ? ' Elles créent leur compte avec le QR code affiché au travail.' : '';
+  flash(`${ajoutes} personne(s) ajoutée(s) à la liste.${suite}${details}`, ajoutes ? 'succes' : 'erreur');
   await afficherOnglet();
 }
 
@@ -841,23 +962,26 @@ async function traiter(form) {
   const fd = new FormData(form);
 
   if (type === 'connexion') {
-    etat.avisConnexion = '';
-    etat.membre = await etat.api.connexion(fd.get('identifiant'), fd.get('code'));
-    etat.identifiantPre = '';
+    const code = lireCodePersonnel(fd);
+    etat.membre = await etat.api.connexion(texte(fd.get('nom')), texte(fd.get('prenom')), code);
+    etat.ecran = 'connexion';
     return rendre();
   }
-  if (type === 'nouveau-code') {
-    const code = String(fd.get('code') ?? '');
-    if (!/^\d{6}$/.test(code)) throw new Error('Le code doit comporter exactement 6 chiffres.');
-    if (code !== String(fd.get('confirmation') ?? '')) throw new Error('Les deux codes ne correspondent pas.');
-    await etat.api.changerCode(code);
-    etat.membre = { ...etat.membre, doit_changer_code: false };
-    flash('Votre code personnel est enregistré.');
+  if (type === 'inscription') {
+    const nom = texte(fd.get('nom'));
+    const prenom = texte(fd.get('prenom'));
+    if (!nom || !prenom) throw new Error('Indiquez votre nom et votre prénom.');
+    const code = lireCodePersonnel(fd);
+    if (code !== String(fd.get('confirmation') ?? '').trim()) throw new Error('Les deux codes ne correspondent pas.');
+    etat.membre = await etat.api.inscrire(nom, prenom, code);
+    etat.ecran = 'connexion';
+    flash('Votre compte est créé. Vous êtes connecté.');
     return rendre();
   }
   if (type === 'actualite') return enregistrerContenu(fd, 'actualites');
   if (type === 'offre') return enregistrerContenu(fd, 'offres');
-  if (type === 'creer-membres') return creerDepuisFormulaire(fd);
+  if (type === 'ajouter-une-personne') return ajouterUneDepuisFormulaire(fd);
+  if (type === 'ajouter-personnes') return ajouterDepuisFormulaire(fd);
   if (type === 'question') {
     const question = texte(fd.get('question'));
     const disponibilites = texte(fd.get('disponibilites'));
@@ -895,15 +1019,70 @@ document.addEventListener('click', async (ev) => {
   const { action, id, table, val } = el.dataset;
   try {
     switch (action) {
+      case 'voir-inscription':
+        etat.preremplissage = null;
+        etat.ecran = 'inscription';
+        await rendre();
+        break;
+      case 'voir-connexion':
+        etat.ecran = 'connexion';
+        await rendre();
+        break;
       case 'onglet':
         etat.onglet = val;
-        etat.cartes = null;
         await rendre();
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
-        Object.assign(etat, { membre: null, cartes: null, edition: null, flash: null });
+        Object.assign(etat, { membre: null, ecran: 'connexion', affiche: false, invitation: null, preremplissage: null, edition: null, flash: null });
         await rendre();
+        break;
+      case 'qr-personne': {
+        const personne = etat.membres.find((x) => x.id === id);
+        if (!personne) throw new Error('Personne introuvable : actualisez la liste.');
+        etat.invitation = { nom: personne.nom, prenom: personne.prenom };
+        await rendre();
+        break;
+      }
+      case 'partager-invitation': {
+        try {
+          await navigator.share({
+            title: CONFIG.nomAppli,
+            text: `Créez votre compte ${CONFIG.nomAppli} (${CONFIG.entreprise}).`,
+            url: lienPersonne(etat.invitation.nom, etat.invitation.prenom),
+          });
+        } catch (e) {
+          if (e.name !== 'AbortError') {
+            const zone = document.getElementById('message-invitation');
+            if (zone) zone.textContent = 'Envoi impossible : copiez le lien.';
+          }
+        }
+        break;
+      }
+      case 'copier-invitation': {
+        const zone = document.getElementById('message-invitation');
+        try {
+          await navigator.clipboard.writeText(lienPersonne(etat.invitation.nom, etat.invitation.prenom));
+          if (zone) zone.textContent = 'Lien copié.';
+        } catch (_) {
+          if (zone) zone.textContent = 'Copie impossible : sélectionnez le lien en bas de l’écran.';
+        }
+        break;
+      }
+      case 'fermer-invitation':
+        etat.invitation = null;
+        await rendre();
+        break;
+      case 'ouvrir-affiche':
+        etat.affiche = true;
+        await rendre();
+        break;
+      case 'fermer-affiche':
+        etat.affiche = false;
+        await rendre();
+        break;
+      case 'imprimer':
+        window.print();
         break;
       case 'editer': {
         const objet = (etat.cache[table] || []).find((x) => x.id === id);
@@ -937,13 +1116,17 @@ document.addEventListener('click', async (ev) => {
         flash(val === '1' ? 'Personne réactivée.' : 'Personne désactivée.');
         await afficherOnglet();
         break;
-      case 'nouveau-code': {
-        const r = await etat.api.nouveauCode(id);
-        const p = etat.membres.find((m) => m.id === id) || {};
-        etat.cartes = [{ identifiant: r.identifiant, code: r.code, nom: p.nom ?? '', prenom: p.prenom ?? '' }];
+      case 'reinitialiser':
+        // Même confirmation dans la page que pour les suppressions.
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer la réinitialisation';
+          break;
+        }
+        await etat.api.reinitialiser(id);
+        flash('Compte réinitialisé. La personne crée un nouveau compte avec le QR code.');
         await afficherOnglet();
         break;
-      }
       case 'supprimer-membre':
         // Même confirmation dans la page que pour les contenus.
         if (el.dataset.confirme !== '1') {
@@ -969,13 +1152,6 @@ document.addEventListener('click', async (ev) => {
         }
         await etat.api.supprimerDemande(id);
         flash('Question supprimée.');
-        await afficherOnglet();
-        break;
-      case 'imprimer':
-        window.print();
-        break;
-      case 'fermer-cartes':
-        etat.cartes = null;
         await afficherOnglet();
         break;
     }
@@ -1009,44 +1185,26 @@ document.addEventListener('input', (ev) => {
   if (zone) zone.innerHTML = tableauMembres();
 });
 
-// ---------- carte nominative (QR code) ----------
-// Le QR code ouvre l'adresse avec l'identifiant et le code dans la partie après « # » : cette partie
-// n'est jamais envoyée au serveur. L'adresse est nettoyée dès la lecture.
-function lireCarteQr() {
-  if (!location.hash) return null;
-  const parametres = new URLSearchParams(location.hash.slice(1));
+// ---------- lien d'inscription (QR code affiché au travail) ----------
+// Le QR code ouvre l'application avec « #inscription » : l'écran de création de compte s'affiche.
+// Ce lien ne contient aucun secret ; il est nettoyé dès la lecture.
+function lireLienInscription() {
+  const h = location.hash;
+  if (h !== '#inscription' && !h.startsWith('#inscription?')) return null;
+  const parametres = new URLSearchParams(h.includes('?') ? h.slice(h.indexOf('?') + 1) : '');
   try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { /* adresse non modifiable */ }
-  const identifiant = nettoyer(parametres.get('i'));
-  const code = nettoyer(parametres.get('c'));
-  if (!/^[A-Z0-9]{6}$/.test(identifiant) || !/^[A-Z0-9]{8}$/.test(code)) return null;
-  return { identifiant, code };
-}
-
-// Premier accès : connexion automatique, puis choix du code personnel.
-// Carte déjà utilisée : l'application le dit, sans rien demander de plus.
-async function ouvrirParCarte({ identifiant, code }) {
-  if (etat.membre) {
-    if (etat.membre.identifiant !== identifiant) {
-      flash('Ce téléphone est connecté à un autre compte. Quittez-le pour utiliser cette carte.', 'erreur');
-    } else if (!etat.membre.doit_changer_code) {
-      flash('Vous avez déjà un compte sur ce téléphone : c’est terminé, vous êtes connecté.');
-    }
-    return;
-  }
-  try {
-    etat.membre = await etat.api.connexion(identifiant, code);
-  } catch (_) {
-    etat.identifiantPre = identifiant;
-    etat.avisConnexion = 'Ce code de carte n’est plus valable. Si vous avez déjà un compte, saisissez votre code personnel à 6 chiffres ci-dessous. Si vous avez reçu une nouvelle carte, scannez-la. Sinon, demandez un nouveau code à un administrateur.';
-  }
+  return { nom: parametres.get('nom') ?? '', prenom: parametres.get('prenom') ?? '' };
 }
 
 // ---------- démarrage ----------
 async function demarrer() {
   etat.api = await creerApi();
-  const carte = lireCarteQr();
+  const lien = lireLienInscription();
   etat.membre = await etat.api.session();
-  if (carte) await ouvrirParCarte(carte);
+  if (lien) {
+    if (etat.membre) flash('Vous avez déjà un compte sur ce téléphone : c’est terminé, vous êtes connecté.');
+    else { etat.ecran = 'inscription'; etat.preremplissage = lien; }
+  }
   await rendre();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

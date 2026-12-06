@@ -1,9 +1,9 @@
 # Espace CSE
 
-Application du personnel : actualités, événements et offres partenaires.
+Application du personnel : actualités, événements, offres partenaires et questions adressées aux élus.
 Installable sur l'écran d'accueil du téléphone (PWA). Données dans Supabase.
 
-**État : version 1.** La démonstration fonctionne avec des données fictives. La mise en service réelle suit les étapes ci-dessous.
+**État : version 1.** La démonstration fonctionne avec des données fictives. La mise en service réelle n'a pas encore été exécutée contre un projet Supabase.
 
 ## Démonstration locale
 
@@ -12,47 +12,66 @@ cd web
 python3 -m http.server 8080
 ```
 
-Ouvrir http://localhost:8080. Les identifiants de démonstration figurent sur l'écran de connexion.
+Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo Administrateur, Démo Élu éditeur, Démo Salarié. Léa Dupont figure sur la liste sans compte : « Créer mon compte » permet de tester la création.
+
+## Principe d'accès
+
+- Chaque personne figurant sur la liste du personnel crée son compte elle-même : nom, prénom, et un code personnel à 6 chiffres qu'elle choisit.
+- L'affiche d'inscription, affichée au travail, contient un QR code qui ne porte aucun code : il ouvre la page de création de compte.
+- Pour une personne ajoutée, l'administrateur affiche un QR code personnel, à envoyer ou à faire scanner. Il contient le nom et le prénom, pas le code.
+- La connexion se fait ensuite avec nom, prénom et code personnel. Un compte par personne.
+- Réinitialisation par un administrateur : le compte et la désignation pour les questions sont supprimés, et la personne recrée son compte.
 
 ## Mise en service
 
-1. Créer un projet Supabase (région Europe). Renseigner `web/config.js` avec l'URL du projet et la clé « anon public ».
-2. Dans l'éditeur SQL du projet, exécuter `supabase/migrations/0001_init.sql`, puis `supabase/migrations/0002_questions.sql`.
-3. Créer le premier administrateur :
-   - Authentication › Users › Add user : e-mail `adm001@cse.invalid`, mot de passe de 8 caractères minimum (majuscules et chiffres, sans tiret ni espace), cocher « Auto Confirm User ».
-   - Copier l'UID du compte créé, puis exécuter dans l'éditeur SQL :
-
-   ```sql
-   insert into public.membres (user_id, identifiant, nom, prenom, role, doit_changer_code)
-   values ('UID-COPIÉ', 'ADM001', 'Nom', 'Prénom', 'admin', false);
-   ```
-
-4. Déployer la fonction de gestion des personnes :
+1. Créer un projet Supabase (région Europe).
+2. Dans `web/config.js`, renseigner `supabaseUrl` et `supabaseAnonKey` (clé « anon public », jamais la clé `service_role`). Vérifier aussi `entreprise` et `nomAppli`.
+3. Dans l'éditeur SQL du projet, exécuter dans l'ordre :
+   1. `supabase/migrations/0001_init.sql`
+   2. `supabase/migrations/0002_questions.sql`
+   3. `supabase/migrations/0003_inscription.sql`
+4. Réglages d'authentification du projet :
+   - longueur minimale du mot de passe : 6, car le code personnel en compte 6. Si le réglage est plus élevé, la création de compte échoue ;
+   - inscriptions publiques désactivées : les comptes ne se créent que par la fonction `inscrire`.
+5. Déployer les fonctions :
 
    ```bash
    supabase init
    supabase link --project-ref REF_DU_PROJET
    supabase functions deploy admin-membres
+   supabase functions deploy inscrire --no-verify-jwt
    ```
 
-5. Héberger le dossier `web/` en HTTPS. Un hébergement gratuit est possible sans rendre le dépôt public (Cloudflare Pages accepte les dépôts privés).
-6. Se connecter avec ADM001, ouvrir l'onglet « Personnes », coller la liste au format `NOM;Prénom` (100 personnes au maximum par envoi), puis imprimer les cartes.
-7. Dans « Personnes », cocher « Questions » pour chaque personne désignée pour recevoir les questions du personnel. Ces désignations se modifient à tout moment.
+   `inscrire` s'appelle sans connexion, d'où l'option `--no-verify-jwt`. `admin-membres` garde la vérification du jeton, et vérifie en plus que l'appelant est administrateur.
+6. Créer le premier administrateur dans l'éditeur SQL. L'identifiant suit la règle `nom.prenom` : minuscules, sans accent, et les autres caractères deviennent des tirets.
 
-Un code perdu se remplace par « Nouveau code » dans la liste. Les cartes ne sont plus réaffichées après impression.
+   ```sql
+   insert into public.membres (identifiant, nom, prenom, role)
+   values ('dupont.jean', 'Dupont', 'Jean', 'admin');
+   ```
+
+   Ouvrir ensuite le site, choisir « Créer mon compte », puis saisir nom, prénom et code personnel.
+7. Héberger le dossier `web/` en HTTPS. Un hébergement gratuit est possible sans rendre le dépôt public (Cloudflare Pages accepte les dépôts privés).
+8. Dans « Personnes », ajouter les salariés : une personne à la fois, ou une liste `NOM;Prénom` (100 personnes au maximum par envoi). Imprimer ensuite l'affiche d'inscription et la placer au travail. Le second administrateur s'ajoute de la même façon, avec le rôle « Administrateur ».
+9. Cocher « Questions » pour les personnes désignées pour recevoir les questions du personnel. Seules les personnes ayant créé leur compte peuvent être désignées. Ces désignations se modifient à tout moment.
 
 ## Structure
 
-- `web/` : application (HTML, CSS, JavaScript, service worker, manifeste, icônes).
-- `supabase/migrations/` : tables, règles d'accès et stockage.
-- `supabase/functions/admin-membres/` : création des personnes, codes, rôles, statut, suppression.
+- `web/` : application (HTML, CSS, JavaScript, service worker, manifeste, icônes). Le QR code est généré dans le navigateur, avec `web/vendor/qrcode-generator.js`.
+- `supabase/migrations/` : tables, règles d'accès, stockage, inscription.
+- `supabase/functions/inscrire/` : création du compte par la personne, si elle figure sur la liste.
+- `supabase/functions/admin-membres/` : ajout, réinitialisation, rôles, statut et suppression des personnes. Réservée aux administrateurs.
+- `supabase/functions/_shared/` : règle de l'identifiant, commune aux deux fonctions.
 - `docs/cahier-des-charges.md` : périmètre et règles de fonctionnement.
 
 ## Points à connaître
 
-- Le domaine technique des comptes (`cse.invalid`) doit être identique dans `web/config.js` et dans la fonction `admin-membres`.
-- Les questions du personnel ne sont lues que par les personnes désignées. Un administrateur peut se désigner lui-même : à encadrer dans la charte du CSE.
-- Les cartes portent le code d'activation en clair et dans le QR code. Le QR code est généré dans le navigateur de l'administrateur : aucun service externe ne reçoit les codes.
-- Sur iPhone, l'application installée sur l'écran d'accueil n'a en général pas la connexion de Safari : après le premier accès, la personne se reconnecte une fois dans l'application installée. À vérifier sur un appareil réel.
+- Le domaine technique des comptes (`cse.invalid`) doit être identique dans `web/config.js` (`domaineEmail`) et dans les fonctions `inscrire` et `admin-membres`. Aucun courriel n'est envoyé à ce domaine.
+- Le QR code personnel contient le nom et le prénom. Il ne donne accès à rien sans le code que la personne choisit, mais quiconque le reçoit peut créer le compte avant elle : à envoyer seulement à la personne concernée, ou à faire scanner en face à face.
+- Premier à s'inscrire : une personne qui connaît le nom et le prénom d'un collègue peut créer son compte avant lui. La protection repose sur la liste et sur l'affichage au travail. En cas d'erreur, un administrateur réinitialise le compte. La liste indique « Créé » ou « Pas encore créé ».
+- Homonymes : deux personnes portant le même nom et le même prénom ne peuvent pas être distinguées.
+- Une réinitialisation supprime aussi la désignation pour recevoir les questions.
+- Les administrateurs peuvent se désigner eux-mêmes pour recevoir les questions : à encadrer dans la charte du CSE.
+- Sur iPhone, l'application installée sur l'écran d'accueil n'a pas la connexion de Safari : après l'installation, la personne se reconnecte une fois, avec nom, prénom et code. À vérifier sur un appareil réel.
 - Ne jamais committer de liste nominative. Le `.gitignore` exclut les fichiers `.csv`.
 - Les étapes de mise en service n'ont pas encore été exécutées contre un projet Supabase réel.

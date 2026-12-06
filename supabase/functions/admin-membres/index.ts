@@ -1,11 +1,11 @@
 // Espace CSE : gestion des personnes (réservée aux administrateurs).
 // La clé « service_role » n'est utilisée que côté serveur : elle n'est jamais envoyée au navigateur.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { identifiantDe } from '../_shared/identifiant.ts';
 
-const DOMAINE = 'cse.invalid'; // identique à domaineEmail dans web/config.js
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ROLES = ['salarie', 'editeur', 'admin'];
 const MAX_PAR_ENVOI = 100;
+const LONGUEUR_MAX = 60;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -19,13 +19,9 @@ const reponse = (corps: unknown, statut = 200) =>
     headers: { ...CORS, 'Content-Type': 'application/json' },
   });
 
-const aleatoire = (n: number): string => {
-  const octets = new Uint8Array(n);
-  crypto.getRandomValues(octets);
-  return Array.from(octets, (o) => ALPHABET[o % ALPHABET.length]).join('');
-};
-const formater = (code: string): string => `${code.slice(0, 4)}-${code.slice(4)}`;
-const texte = (v: unknown, max = 80): string => String(v ?? '').trim().slice(0, max);
+const texte = (v: unknown): string => String(v ?? '').trim();
+
+type Personne = { nom: string; prenom: string; identifiant: string };
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -60,83 +56,93 @@ Deno.serve(async (req: Request) => {
 
   const corps = await req.json().catch(() => ({}));
 
-  const personne = async (id: string) => {
+  const cible = async (id: unknown) => {
     const { data } = await admin
       .from('membres')
-      .select('id, user_id, identifiant')
-      .eq('id', id)
+      .select('id, user_id')
+      .eq('id', String(id ?? ''))
       .maybeSingle();
     return data;
   };
 
-  const identifiantLibre = async (): Promise<string> => {
-    for (let essai = 0; essai < 20; essai++) {
-      const candidat = aleatoire(6);
-      const { data } = await admin.from('membres').select('id').eq('identifiant', candidat).maybeSingle();
-      if (!data) return candidat;
-    }
-    throw new Error('Aucun identifiant libre trouvé.');
+  // Supprimer le compte retire seulement le lien (on delete set null) : la ligne de la liste reste.
+  const retirerCompte = async (p: { user_id: string | null }) => {
+    if (!p.user_id) return;
+    const { error } = await admin.auth.admin.deleteUser(p.user_id);
+    if (error) throw new Error(error.message);
   };
 
   try {
     switch (corps.action) {
-      case 'creer': {
+      case 'ajouter': {
         const liste: any[] = Array.isArray(corps.personnes) ? corps.personnes : [];
         if (liste.length === 0 || liste.length > MAX_PAR_ENVOI) {
           return reponse({ erreur: `Entre 1 et ${MAX_PAR_ENVOI} personnes par envoi.` }, 400);
         }
-        const resultats: { identifiant: string; code: string; nom: string; prenom: string }[] = [];
-        const erreurs: { nom: string; prenom: string; message: string }[] = [];
+        const role = ROLES.includes(corps.role) ? corps.role : 'salarie';
 
-        for (const p of liste) {
+        // Chaque ligne doit donner un identifiant : nom et prénom lisibles, pas trop longs.
+        const fautives: number[] = [];
+        const lignes: Personne[] = [];
+        liste.forEach((p, i) => {
           const nom = texte(p?.nom);
           const prenom = texte(p?.prenom);
-          const role = ROLES.includes(p?.role) ? p.role : 'salarie';
-          if (!nom || !prenom) {
-            erreurs.push({ nom, prenom, message: 'nom et prénom obligatoires' });
+          const identifiant = identifiantDe(nom, prenom);
+          if (!identifiant || nom.length > LONGUEUR_MAX || prenom.length > LONGUEUR_MAX) {
+            fautives.push(i + 1);
+          } else {
+            lignes.push({ nom, prenom, identifiant });
+          }
+        });
+        if (fautives.length) {
+          return reponse({ erreur: `Lignes incorrectes : ${fautives.join(', ')}. Écrivez NOM;Prénom.` }, 400);
+        }
+
+        // Une même personne n'est ajoutée qu'une fois, et pas une seconde fois si elle est déjà sur la liste.
+        const vus = new Set<string>();
+        const uniques: Personne[] = [];
+        const existants: string[] = [];
+        for (const l of lignes) {
+          if (vus.has(l.identifiant)) {
+            existants.push(`${l.nom} ${l.prenom}`);
             continue;
           }
-          try {
-            const identifiant = await identifiantLibre();
-            const code = aleatoire(8);
-            const { data: cree, error: erreurCompte } = await admin.auth.admin.createUser({
-              email: `${identifiant.toLowerCase()}@${DOMAINE}`,
-              password: code,
-              email_confirm: true,
-            });
-            if (erreurCompte || !cree?.user) {
-              throw new Error(erreurCompte?.message ?? 'compte non créé');
-            }
-            const { error: erreurFiche } = await admin.from('membres').insert({
-              user_id: cree.user.id,
-              identifiant,
-              nom,
-              prenom,
-              role,
-              actif: true,
-              doit_changer_code: true,
-            });
-            if (erreurFiche) {
-              await admin.auth.admin.deleteUser(cree.user.id);
-              throw new Error(erreurFiche.message);
-            }
-            resultats.push({ identifiant, code: formater(code), nom, prenom });
-          } catch (e) {
-            console.error('creation', e);
-            erreurs.push({ nom, prenom, message: 'création impossible' });
-          }
+          vus.add(l.identifiant);
+          uniques.push(l);
         }
-        return reponse({ resultats, erreurs });
+        const { data: deja, error: erreurLecture } = await admin
+          .from('membres')
+          .select('identifiant')
+          .in('identifiant', uniques.map((l) => l.identifiant));
+        if (erreurLecture) throw new Error(erreurLecture.message);
+        const presents = new Set((deja ?? []).map((x: { identifiant: string }) => x.identifiant));
+        const nouvelles = uniques.filter((l) => {
+          if (presents.has(l.identifiant)) {
+            existants.push(`${l.nom} ${l.prenom}`);
+            return false;
+          }
+          return true;
+        });
+        if (nouvelles.length) {
+          const { error } = await admin.from('membres').insert(
+            nouvelles.map((l) => ({ identifiant: l.identifiant, nom: l.nom, prenom: l.prenom, role })),
+          );
+          if (error) throw new Error(error.message);
+        }
+        return reponse({ ajoutes: nouvelles.length, existants });
       }
 
       case 'reinitialiser': {
-        const p = await personne(corps.membre_id);
+        // Le compte est supprimé : la personne le recrée avec le QR code. La désignation pour les questions est retirée.
+        const p = await cible(corps.membre_id);
         if (!p) return reponse({ erreur: 'Personne introuvable.' }, 404);
-        const code = aleatoire(8);
-        const { error } = await admin.auth.admin.updateUserById(p.user_id, { password: code });
+        if (p.id === moi.id) {
+          return reponse({ erreur: 'Vous ne pouvez pas réinitialiser votre propre compte.' }, 400);
+        }
+        await retirerCompte(p);
+        const { error } = await admin.from('destinataires_demandes').delete().eq('membre_id', p.id);
         if (error) throw new Error(error.message);
-        await admin.from('membres').update({ doit_changer_code: true }).eq('id', p.id);
-        return reponse({ identifiant: p.identifiant, code: formater(code) });
+        return reponse({ ok: true });
       }
 
       case 'role': {
@@ -153,14 +159,18 @@ Deno.serve(async (req: Request) => {
         if (corps.membre_id === moi.id) {
           return reponse({ erreur: 'Vous ne pouvez pas modifier votre propre statut.' }, 400);
         }
-        const p = await personne(corps.membre_id);
+        const p = await cible(corps.membre_id);
         if (!p) return reponse({ erreur: 'Personne introuvable.' }, 404);
         const actif = corps.actif === true;
-        const { error } = await admin.auth.admin.updateUserById(p.user_id, {
-          ban_duration: actif ? 'none' : '876000h',
-        });
+        if (p.user_id) {
+          // Un compte désactivé ne peut plus se connecter.
+          const { error } = await admin.auth.admin.updateUserById(p.user_id, {
+            ban_duration: actif ? 'none' : '876000h',
+          });
+          if (error) throw new Error(error.message);
+        }
+        const { error } = await admin.from('membres').update({ actif }).eq('id', p.id);
         if (error) throw new Error(error.message);
-        await admin.from('membres').update({ actif }).eq('id', p.id);
         return reponse({ ok: true });
       }
 
@@ -168,9 +178,10 @@ Deno.serve(async (req: Request) => {
         if (corps.membre_id === moi.id) {
           return reponse({ erreur: 'Vous ne pouvez pas vous supprimer.' }, 400);
         }
-        const p = await personne(corps.membre_id);
+        const p = await cible(corps.membre_id);
         if (!p) return reponse({ erreur: 'Personne introuvable.' }, 404);
-        const { error } = await admin.auth.admin.deleteUser(p.user_id);
+        await retirerCompte(p);
+        const { error } = await admin.from('membres').delete().eq('id', p.id);
         if (error) throw new Error(error.message);
         return reponse({ ok: true });
       }

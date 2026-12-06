@@ -2,7 +2,7 @@
 
 ## 1. Objet
 
-Application installable sur le téléphone du personnel. Elle rassemble ce qui est aujourd'hui diffusé par affichettes et sur le site des offres du CSE : actualités, événements et offres partenaires.
+Application installable sur le téléphone du personnel de Cerp Dijon. Elle rassemble ce qui est aujourd'hui diffusé par affichettes et sur le site des offres du CSE : actualités, événements et offres partenaires. Elle permet aussi d'envoyer une question aux élus désignés.
 
 ## 2. Utilisateurs
 
@@ -10,27 +10,31 @@ Application installable sur le téléphone du personnel. Elle rassemble ce qui e
 |---|---|---|
 | Salarié | environ 120 | consulter les actualités et les offres, envoyer une question |
 | Élu éditeur | une dizaine | publier, modifier, dépublier et supprimer actualités et offres |
-| Administrateur | 2 | gérer les personnes, leurs codes, leurs rôles et leur statut |
+| Administrateur | 2 | gérer la liste du personnel, réinitialiser un compte, désigner, changer les rôles et les statuts |
 
-Une personne désignée reçoit les questions du personnel. Un administrateur la désigne, quel que soit son rôle, et peut retirer la désignation à tout moment, par exemple après un vote du personnel.
+Une personne désignée reçoit les questions du personnel. Un administrateur la désigne, quel que soit son rôle, parmi les personnes ayant créé leur compte. Il peut retirer la désignation à tout moment, par exemple après un vote du personnel.
 
 ## 3. Accès
 
-- Chaque personne reçoit une carte nominative, remise en main propre. La carte porte un identifiant (6 caractères) et un code d'activation (8 caractères).
-- Premier accès : identifiant et code d'activation, puis choix d'un code personnel à 6 chiffres.
-- La carte porte aussi un QR code qui contient les mêmes éléments. Le scanner ouvre l'application et la connexion se fait seule ; il reste à choisir son code personnel.
-- Une fois le code personnel choisi, le code de la carte ne sert plus. Scanner à nouveau la carte, sur le même téléphone, indique que le compte existe déjà.
-- Un compte par personne. Seul un administrateur crée un compte, à partir de la liste. Une carte perdue se remplace par un nouveau code, sans second compte.
-- Le QR code reprend le code d'activation : il vaut la carte elle-même. Les cartes se remettent en main propre.
-- Pas de réinitialisation en ligne. Un administrateur génère un nouveau code et réédite la carte.
-- Seul un identifiant présent dans la liste peut ouvrir un accès.
+- Toute personne figurant sur la liste du personnel crée elle-même son compte. Il n'y a ni carte, ni identifiant, ni code d'activation.
+- La seule condition est de figurer sur la liste, ajoutée par un administrateur. Un nom absent de la liste ne peut pas créer de compte.
+- L'affiche d'inscription, affichée au travail, contient un QR code qui ouvre la page de création de compte. Ce QR code ne porte aucun code.
+- Pour une personne ajoutée, l'administrateur affiche un QR code personnel, à envoyer ou à faire scanner. Il contient le nom et le prénom, qui sont alors déjà remplis à l'écran.
+- La création demande le nom, le prénom et un code personnel à 6 chiffres, choisi par la personne. Le code n'est jamais affiché ni enregistré en clair.
+- La connexion se fait ensuite avec le nom, le prénom et le code personnel.
+- Un compte par personne. Une personne qui a déjà un compte, ou qui ne figure pas sur la liste, reçoit le même message de refus. La réponse ne révèle ni la présence sur la liste, ni l'existence d'un compte.
+- Pas de réinitialisation en ligne. Un administrateur réinitialise le compte, et la personne recrée le sien avec le QR code.
 - Les identifiants ne reprennent pas les matricules RH.
+- Deux personnes portant le même nom et le même prénom ne peuvent pas être distinguées.
 
 ## 4. Gestion des personnes
 
+- Ajout d'une personne, avec son rôle. L'application affiche aussitôt son QR code personnel, à envoyer ou à faire scanner.
 - Ajout par liste au format `NOM;Prénom`, 100 personnes au maximum par envoi. Les intérimaires et CDD suivent la même procédure.
+- Chaque personne est marquée « Pas encore créé » ou « Créé ».
+- Réinitialisation : supprime le compte et la désignation pour recevoir les questions. La personne recrée son compte avec le QR code.
 - Désactivation (réversible) ou suppression (définitive) au départ d'une personne.
-- Un administrateur ne peut pas modifier son propre rôle, ni son propre statut, ni se supprimer.
+- Un administrateur ne peut pas modifier son propre rôle ni son propre statut, ni se réinitialiser, ni se supprimer.
 
 ## 5. Contenus
 
@@ -41,7 +45,8 @@ Une personne désignée reçoit les questions du personnel. Un administrateur la
 
 ## 6. Données traitées
 
-- Personnes : identifiant, nom, prénom, rôle, statut, désignation pour recevoir les questions.
+- Personnes : identifiant, nom, prénom, rôle, statut, compte créé ou non, désignation pour recevoir les questions.
+- Comptes : une adresse technique qui n'est jamais un courriel réel, et le code personnel, conservé sous forme d'empreinte par le service d'authentification et jamais affiché.
 - Questions : auteur, sujet, texte, disponibilités, état (traitée ou non), date. Elles sont supprimées avec la personne qui les a envoyées.
 - Durée de conservation des questions : proposition de six mois après traitement, pas encore automatisée.
 - Contenus publiés, avec leur auteur.
@@ -60,7 +65,11 @@ Une personne désignée reçoit les questions du personnel. Un administrateur la
 
 - Application web installable sur l'écran d'accueil (iPhone et Android), sans passage par un store.
 - Base de données, comptes et images : Supabase, projet dédié, région Europe.
-- Gestion des personnes : fonction serveur réservée aux administrateurs. Aucune clé d'administration n'est présente dans le navigateur.
+- Création de compte : fonction serveur `inscrire`, appelée sans connexion. Elle ne crée un compte que pour une personne figurant sur la liste et n'ayant pas encore de compte. Elle ne précise jamais la raison d'un refus.
+- Gestion des personnes : fonction serveur `admin-membres`, réservée aux administrateurs.
+- Les clés d'administration restent côté serveur : aucune n'est présente dans le navigateur.
+- Le QR code est généré dans le navigateur : aucun service externe ne reçoit les liens ni les noms.
+- Nom de la société (« Cerp Dijon ») et nom de l'application (« Espace CSE ») : réglés dans `web/config.js`, et affichés au-dessus du titre.
 - Démonstration : mode autonome avec données fictives, pour valider le parcours avant la mise en service.
 
 ## 9. Points ouverts
@@ -70,6 +79,8 @@ Une personne désignée reçoit les questions du personnel. Un administrateur la
 - Hébergement de la version en ligne.
 - Comptes Supabase et domaine, au nom du CSE.
 - Charte de publication, rédigée par le CSE.
-- Liste des personnes désignées pour recevoir les questions : faut-il l’afficher aux salariés, pour la transparence ?
+- Création de compte : faut-il qu'un administrateur valide chaque inscription ? C'est plus sûr, mais plus lourd pour les administrateurs.
+- Premier à s'inscrire : une personne qui connaît le nom d'un collègue peut créer son compte avant lui. Les parades prévues sont l'affichage au travail, l'envoi du QR code personnel à la seule personne concernée, et la réinitialisation. Un jeton à usage unique, remis en main propre, serait plus solide : non retenu pour la version 1.
+- Liste des personnes désignées pour recevoir les questions : faut-il l'afficher aux salariés, pour la transparence ?
 - Sujets des questions : à valider.
 - Connexion sur iPhone : l'application installée et Safari ont en général des mémoires séparées. À vérifier sur un appareil réel.

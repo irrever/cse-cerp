@@ -6,7 +6,7 @@ export const CONFIG = {
   supabaseUrl: '',                 // ex. 'https://xxxxxxxx.supabase.co'
   supabaseAnonKey: '',             // clé « anon public » du projet (jamais la clé service_role)
   domaineEmail: 'cse.invalid',     // domaine technique des comptes : identique dans la fonction admin-membres
-  // Infos du jour, en haut de l'onglet Actualités, dans cet ordre : à la une, météo, horoscope.
+  // Onglet « Info / météo », dans cet ordre : à la une, météo, horoscope.
   // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.
   actualites: {
     libelle: 'franceinfo',

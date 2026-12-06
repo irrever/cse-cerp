@@ -50,6 +50,7 @@ const flash = (message, type = 'succes') => { etat.flash = { message, type }; };
 const millisecondes = (iso) => (iso ? Date.parse(String(iso).replace(/(\.\d{3})\d+/, '$1')) : -Infinity);
 const estNouvelle = (cree, vuAvant) => millisecondes(cree) > millisecondes(vuAvant);
 let dernierAvis = ''; // dernier relevé des avis : les enveloppes ne sont redessinées que s'il a changé
+let avisCourant = null; // dernier relevé des avis, pour redessiner la barre du bas seule
 
 // Identifiant technique « nom.prenom » : minuscules, sans accent, espace ni signe. Il retrouve la personne
 // sur la liste et sert d'identifiant de connexion. Même règle que identifiantDe() côté serveur.
@@ -693,6 +694,7 @@ async function creerApi() {
 // ---------- écrans ----------
 const VUES = {
   actus: () => vueActus(),
+  info: () => vueInfo(),
   offres: () => vueOffres(),
   publier: () => vuePublier(),
   membres: () => vueMembres(),
@@ -713,6 +715,7 @@ async function rendre() {
   }
   const avis = await etat.api.avis().catch(() => null);
   dernierAvis = JSON.stringify(avis);
+  avisCourant = avis;
   app.innerHTML = `
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
@@ -730,6 +733,7 @@ async function rendre() {
     <nav class="onglets no-print"><div id="zone-onglets">${navigation(avis)}</div></nav>`;
   majVolet(avis);
   await afficherOnglet();
+  rafraichirActus(); // la pastille d'Actualités, aussi quand l'écran montre un autre onglet
 }
 
 // ---------- avis dans l'application ----------
@@ -865,22 +869,81 @@ async function rafraichirAvis() {
   const zoneEnveloppes = document.getElementById('zone-enveloppes');
   if (zoneEnveloppes) zoneEnveloppes.innerHTML = enveloppes(avis);
   majVolet(avis);
-  const zoneOnglets = document.getElementById('zone-onglets');
-  if (zoneOnglets) zoneOnglets.innerHTML = navigation(avis);
+  avisCourant = avis;
+  majBarre();
 }
 
 // Relevé toutes les 60 secondes, et à chaque retour sur l'application (écran rallumé, onglet réaffiché).
 function demarrerAvis() {
-  setInterval(rafraichirAvis, 60000);
+  const relever = () => { rafraichirAvis(); rafraichirActus(); };
+  setInterval(relever, 60000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) rafraichirAvis();
+    if (!document.hidden) relever();
   });
+}
+
+// ---------- actualités nouvelles : pastille de l'onglet Actualités ----------
+// Le repère est l'horodatage de la plus récente actualité publiée, au moment où l'onglet a été montré. Il reste sur
+// cet appareil, pour chaque personne : rien n'est envoyé au serveur. Une actualité modifiée après le repère, une
+// correction par exemple, compte aussi comme nouvelle. Les brouillons ne comptent pas.
+const cleVuActus = () => `espace-cse-vu-actus-${etat.membre?.identifiant ?? etat.membre?.id ?? ''}`;
+const horodatageActu = (a) => Date.parse(String(a.modifie_le ?? a.cree_le ?? '').replace(/(\.\d{3})\d+/, '$1')) || 0;
+const plusRecenteActu = (items) => Math.max(0, ...items.filter((a) => a.publie).map(horodatageActu));
+
+function lireVuActus() {
+  try {
+    const valeur = localStorage.getItem(cleVuActus());
+    return valeur === null ? null : Number(valeur);
+  } catch (_) {
+    return null; // stockage indisponible : pas de pastille
+  }
+}
+
+function ecrireVuActus(repere) {
+  try {
+    localStorage.setItem(cleVuActus(), String(repere));
+  } catch (_) {
+    // stockage indisponible : la pastille ne s'affichera pas
+  }
+}
+
+// Nombre d'actualités publiées depuis le repère. La première fois sur cet appareil, le repère est posé sur ce qui
+// existe déjà : rien n'est nouveau.
+function nouvellesActus(items) {
+  const vu = lireVuActus();
+  if (vu === null) {
+    ecrireVuActus(plusRecenteActu(items));
+    return 0;
+  }
+  return items.filter((a) => a.publie && horodatageActu(a) > vu).length;
+}
+
+// Relève les actualités avec les avis. Si l'onglet Actualités est ouvert, sa liste se redessine pour montrer les
+// nouvelles, qui sont alors vues ; sinon la pastille de l'onglet suit le nombre.
+async function rafraichirActus() {
+  if (!etat.membre || !etat.api || etat.affiche) return;
+  let items;
+  try {
+    items = await etat.api.lister('actualites');
+  } catch (_) {
+    return; // hors connexion : on réessaie au prochain relevé
+  }
+  const nombre = nouvellesActus(items);
+  if (etat.onglet === 'actus') {
+    if (nombre > 0) await afficherOnglet();
+    return;
+  }
+  if (nombre !== (etat.actusNouvelles ?? 0)) {
+    etat.actusNouvelles = nombre;
+    majBarre();
+  }
 }
 
 // Ouvrir « Mes questions » ou la boîte marque ce qui s'y trouve comme vu. La visite précédente reste le repère
 // des mentions « Nouvelle » pendant cette visite. Si la mise à jour échoue, le repère précédent est gardé.
 async function ouvrirOnglet(onglet) {
   etat.onglet = onglet;
+  if (onglet === 'actus') etat.actusNouvelles = 0; // l'écran des actualités montre ce qui est nouveau
   // Ouvrir l'écran d'une information, c'est la lire : le volet qui la signalait se referme.
   if (volet.infos.some((info) => info.onglet === onglet)) fermerVolet();
   try {
@@ -894,23 +957,40 @@ async function ouvrirOnglet(onglet) {
   await rendre();
 }
 
-// Barre du bas. L'onglet Questions porte une pastille rouge : le nombre de réponses reçues et non lues.
+// Barre du bas : Info / météo, puis Actualités, Offres et Questions. Deux pastilles rouges : Actualités compte les
+// actualités nouvelles, Questions les réponses reçues et non lues.
 function navigation(avis) {
-  const liste = [['actus', 'Actualités'], ['offres', 'Offres'], ['questions', 'Questions']];
+  const liste = [['info', 'Info / météo'], ['actus', 'Actualités'], ['offres', 'Offres'], ['questions', 'Questions']];
   if (estEditeur()) liste.push(['publier', 'Publier']);
   if (estAdmin()) liste.push(['membres', 'Personnes']);
   const reponses = avis?.reponsesNouvelles ?? 0;
+  const nouvelles = etat.actusNouvelles ?? 0;
   return liste
     .map(([id, libelle]) => {
-      const courant = etat.onglet === id ? 'aria-current="page"' : '';
       if (id === 'questions' && reponses) {
         const pluriel = reponses > 1 ? 's' : '';
-        const accessible = `${libelle}, ${reponses} nouvelle${pluriel} réponse${pluriel}`;
-        return `<button data-action="onglet" data-val="${id}" ${courant} aria-label="${esc(accessible)}"><span class="avec-pastille">${libelle}<span class="pastille-rouge" aria-hidden="true">${reponses}</span></span></button>`;
+        return boutonOnglet(id, libelle, reponses, `${libelle}, ${reponses} nouvelle${pluriel} réponse${pluriel}`);
       }
-      return `<button data-action="onglet" data-val="${id}" ${courant}>${libelle}</button>`;
+      if (id === 'actus' && nouvelles) {
+        const pluriel = nouvelles > 1 ? 's' : '';
+        return boutonOnglet(id, libelle, nouvelles, `${libelle}, ${nouvelles} nouvelle${pluriel}`);
+      }
+      return boutonOnglet(id, libelle, 0, libelle);
     })
     .join('');
+}
+
+// Un bouton de la barre. Avec un nombre, il porte la pastille rouge et un libellé qui le dit.
+function boutonOnglet(id, libelle, nombre, accessible) {
+  const courant = etat.onglet === id ? 'aria-current="page"' : '';
+  if (!nombre) return `<button data-action="onglet" data-val="${id}" ${courant}>${libelle}</button>`;
+  return `<button data-action="onglet" data-val="${id}" ${courant} aria-label="${esc(accessible)}"><span class="avec-pastille">${libelle}<span class="pastille-rouge" aria-hidden="true">${nombre}</span></span></button>`;
+}
+
+// Redessine la barre du bas seule, avec ses pastilles à jour.
+function majBarre() {
+  const zone = document.getElementById('zone-onglets');
+  if (zone) zone.innerHTML = navigation(avisCourant);
 }
 
 async function afficherOnglet() {
@@ -921,7 +1001,8 @@ async function afficherOnglet() {
   zone.innerHTML = `${notice}<p class="muet">Chargement…</p>`;
   try {
     zone.innerHTML = notice + (await VUES[etat.onglet]());
-    if (etat.onglet === 'actus') actualiserInfos();
+    if (etat.onglet === 'info') actualiserInfos();
+    if (etat.onglet === 'actus') majBarre(); // la liste montrée est vue : la pastille s'éteint
   } catch (e) {
     zone.innerHTML = `${notice}<p class="erreur">${esc(e.message)}</p>`;
   }
@@ -972,7 +1053,7 @@ function vueInscription() {
   </section>`;
 }
 
-// ---------- infos du jour : météo de la région et lien vers l'horoscope (onglet Actualités) ----------
+// ---------- infos du jour : à la une, météo de la région, horoscope (onglet Info / météo) ----------
 // Une seule demande pour toutes les villes, au plus une fois par heure. Le dernier résultat reste sur l'appareil, pour
 // rester lisible hors connexion. Après un échec, on ne réessaie pas avant 30 minutes.
 const METEO_DELAI = 60 * 60 * 1000;
@@ -1179,7 +1260,7 @@ const ILLUSTRATION_CIEL = `
   <circle cx="262" cy="40" r="24" fill="#f7eccf" mask="url(#croissant)"/>
 </svg>`;
 
-// En haut de l'onglet : à la une (titres d'un flux d'information), météo de la région, horoscope (liens vers le site).
+// Onglet « Info / météo » : à la une (titres d'un flux d'information), météo de la région, horoscope (liens vers le site).
 function blocInfosDuJour() {
   const { horoscope, actualites } = CONFIG;
   return `
@@ -1296,8 +1377,15 @@ function actualiserInfos() {
 
 async function vueActus() {
   const items = await etat.api.lister('actualites');
-  const liste = items.length ? await listeActus(items) : '<p class="muet">Aucune actualité pour le moment.</p>';
-  return blocInfosDuJour() + liste;
+  // La liste montrée est vue sur cet appareil : le repère avance, et la pastille s'éteint.
+  ecrireVuActus(plusRecenteActu(items));
+  etat.actusNouvelles = 0;
+  return items.length ? await listeActus(items) : '<p class="muet">Aucune actualité pour le moment.</p>';
+}
+
+// L'onglet « Info / météo » : à la une, météo de la région, horoscope.
+function vueInfo() {
+  return blocInfosDuJour();
 }
 
 async function listeActus(items) {
@@ -2189,8 +2277,8 @@ async function demarrer() {
   }
   await rendre();
   demarrerAvis();
-  // La météo se remet à jour pendant que l'onglet Actualités est ouvert ; le contrôle a lieu toutes les 10 minutes.
-  setInterval(() => { if (etat.membre && !etat.affiche && etat.onglet === 'actus') actualiserInfos(); }, 10 * 60 * 1000);
+  // La météo et les titres se remettent à jour pendant que l'onglet Info / météo est ouvert ; le contrôle a lieu toutes les 10 minutes.
+  setInterval(() => { if (etat.membre && !etat.affiche && etat.onglet === 'info') actualiserInfos(); }, 10 * 60 * 1000);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

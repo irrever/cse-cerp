@@ -18,7 +18,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 
 - Chaque personne figurant sur la liste du personnel crée son compte elle-même : nom, prénom, et un code personnel à 6 chiffres qu'elle choisit.
 - L'affiche d'inscription, affichée au travail, contient un QR code qui ne porte aucun code : il ouvre la page de création de compte.
-- Le même QR code se trouve dans « Personnes » : l'administrateur l'envoie à une personne qui n'a pas encore créé son compte, ou le lui fait scanner.
+- Le même QR code se trouve dans « Salariés » : l'administrateur l'envoie à une personne qui n'a pas encore créé son compte, ou le lui fait scanner.
 - La connexion se fait ensuite avec nom, prénom et code personnel. Un compte par personne.
 - Réinitialisation par un administrateur : le compte et la désignation pour les questions sont supprimés, et la personne recrée son compte.
 
@@ -57,8 +57,8 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 
    Ouvrir ensuite le site, choisir « Créer mon compte », puis saisir nom, prénom et code personnel.
 7. Héberger le dossier `web/` en HTTPS. Un hébergement gratuit est possible sans rendre le dépôt public (Cloudflare Pages accepte les dépôts privés).
-8. Dans « Personnes », ajouter les salariés : une personne à la fois, ou plusieurs d’un coup avec « Ajouter plusieurs personnes d’un coup » (une ligne `NOM;Prénom` par personne, 100 personnes au maximum par envoi). Imprimer ensuite l'affiche d'inscription et la placer au travail. Le second administrateur s'ajoute de la même façon, avec le rôle « Administrateur ».
-9. Dans « Personnes », ouvrir la ligne d’une personne et cocher « Reçoit les questions du personnel » pour la désigner. Cela vaut pour tout rôle : salarié, élu éditeur ou administrateur. Aucune désignation n’est automatique. Seules les personnes ayant créé leur compte peuvent être désignées. Ces désignations se modifient à tout moment.
+8. Dans « Salariés », ajouter les salariés : une personne à la fois, ou plusieurs d’un coup avec « Ajouter plusieurs personnes d’un coup » (une ligne `NOM;Prénom` par personne, 100 personnes au maximum par envoi). Imprimer ensuite l'affiche d'inscription et la placer au travail. Le second administrateur s'ajoute de la même façon, avec le rôle « Administrateur ».
+9. Dans « Salariés », ouvrir la ligne d’une personne et cocher « Reçoit les questions du personnel » pour la désigner. Cela vaut pour tout rôle : salarié, élu éditeur ou administrateur. Aucune désignation n’est automatique. Seules les personnes ayant créé leur compte peuvent être désignées. Ces désignations se modifient à tout moment.
 
 ## Structure
 

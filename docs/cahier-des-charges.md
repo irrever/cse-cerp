@@ -29,7 +29,7 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 
 ## 4. Gestion des personnes
 
-- Ajout d'une personne, avec son rôle. Le QR code d'inscription, commun à tous, reste affiché dans « Personnes ».
+- Ajout d'une personne, avec son rôle. Le QR code d'inscription, commun à tous, reste affiché dans « Salariés ».
 - Ajout par liste au format `NOM;Prénom`, 100 personnes au maximum par envoi. Les intérimaires et CDD suivent la même procédure.
 - Chaque personne est marquée « Pas encore créé » ou « Créé ».
 - Réinitialisation : supprime le compte et la désignation pour recevoir les questions. La personne recrée son compte avec le QR code.
@@ -49,7 +49,7 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 
 ## 6. Données traitées
 
-- Personnes : identifiant, nom, prénom, rôle, statut, compte créé ou non, désignation pour recevoir les questions.
+- Salariés : identifiant, nom, prénom, rôle, statut, compte créé ou non, désignation pour recevoir les questions.
 - Comptes : une adresse technique qui n'est jamais un courriel réel, et le code personnel, conservé sous forme d'empreinte par le service d'authentification et jamais affiché.
 - Questions : auteur, sujet, texte, disponibilités, état (traitée ou non, répondue ou non), date. Elles sont supprimées avec la personne qui les a envoyées, et leur auteur peut les supprimer à tout moment. Une pièce jointe (photo ou PDF) est rangée dans un espace privé : elle part avec sa question, ou avec la personne qui l'a déposée.
 - Réponses : texte, date et nom de la personne qui a répondu. Elles ne sont lisibles que par l'auteur de la question et par la personne qui a répondu. Elles sont supprimées avec la question. Si la personne qui a répondu est supprimée, la réponse reste à l'auteur.

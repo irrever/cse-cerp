@@ -19,7 +19,7 @@ const app = document.getElementById('app');
 const etat = {
   api: null, membre: null, ecran: 'connexion', onglet: 'actus', filtre: '',
   affiche: false, edition: null, flash: null, cache: {}, membres: [],
-  ouvertes: new Set(), // lignes et blocs repliés dans « Personnes », gardés entre deux affichages
+  ouvertes: new Set(), // lignes et blocs repliés dans « Salariés », gardés entre deux affichages
   vuAvant: { reponses: null, questions: null }, // visite précédente de « Mes questions » et de la boîte : ce qui est arrivé depuis est « Nouvelle »
   dispo: null, // choix du petit calendrier des disponibilités, dans le formulaire de question (voir dispoEtat)
 };

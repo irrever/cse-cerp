@@ -2,17 +2,17 @@
 
 ## 1. Objet
 
-Application installable sur le téléphone du personnel de l’entreprise. Elle rassemble ce qui est aujourd'hui diffusé par affichettes et sur le site des offres du CSE : actualités, événements et offres partenaires. Elle permet aussi d'envoyer une question aux élus désignés.
+Application installable sur le téléphone du personnel de l’entreprise. Elle rassemble ce qui est aujourd'hui diffusé par affichettes et sur le site des offres du CSE : actualités, événements et offres partenaires. Elle permet aussi d'envoyer une demande aux élus désignés.
 
 ## 2. Utilisateurs
 
 | Rôle | Nombre | Peut |
 |---|---|---|
-| Salarié | environ 120 | consulter les actualités et les offres, envoyer une question, lire la réponse qui lui est faite |
+| Salarié | environ 120 | consulter les actualités et les offres, envoyer une demande, lire la réponse qui lui est faite |
 | Élu éditeur | une dizaine | publier, modifier, dépublier et supprimer actualités et offres |
 | Administrateur | 2 | gérer la liste du personnel, réinitialiser un compte, désigner, changer les rôles et les statuts |
 
-Une personne désignée reçoit les questions du personnel et y répond. Un administrateur la désigne, quel que soit son rôle, parmi les personnes ayant créé leur compte. Il peut retirer la désignation à tout moment, par exemple après un vote du personnel. Sa réponse est envoyée à l'auteur de la question, et à lui seul. Les autres personnes désignées voient seulement que la question a été répondue, jamais le texte de la réponse.
+Une personne désignée reçoit les demandes du personnel et y répond. Un administrateur la désigne, quel que soit son rôle, parmi les personnes ayant créé leur compte. Il peut retirer la désignation à tout moment, par exemple après un vote du personnel. Sa réponse est envoyée à l'auteur de la demande, et à lui seul. Les autres personnes désignées voient seulement que la demande a été répondue, jamais le texte de la réponse.
 
 ## 3. Accès
 
@@ -32,7 +32,7 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - Ajout d'une personne, avec son rôle. Le QR code d'inscription, commun à tous, reste affiché dans « Salariés ».
 - Ajout par liste au format `NOM;Prénom`, 100 personnes au maximum par envoi. Les intérimaires et CDD suivent la même procédure.
 - Chaque personne est marquée « Pas encore créé » ou « Créé ».
-- Réinitialisation : supprime le compte et la désignation pour recevoir les questions. La personne recrée son compte avec le QR code.
+- Réinitialisation : supprime le compte et la désignation pour recevoir les demandes. La personne recrée son compte avec le QR code.
 - Désactivation (réversible) ou suppression (définitive) au départ d'une personne.
 - Un administrateur ne peut pas modifier son propre rôle ni son propre statut, ni se réinitialiser, ni se supprimer.
 
@@ -41,21 +41,21 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - **Actualités et événements** : titre, texte, date et heure, lieu, image, publication ou brouillon. Ils remplacent les affichettes.
 - **Force Ouvrière**, en bas de l'onglet Info CSE, après les actualités du CSE : un bloc avec les trois articles les plus récents du site du syndicat (titre, date, photo, lien vers l'article), et un lien vers son site. Ces articles sont relevés automatiquement toutes les six heures, et ne comptent pas pour la pastille. Accord de Force Ouvrière pour utiliser son site, déclaré par le CSE : à conserver par écrit.
 - **Onglet Actualité**, distinct d’Info CSE, qui réunit dans cet ordre : les titres du jour de franceinfo (trois titres, chacun relié à son article) ; la météo de sept villes de la région (Dijon, Beaune, Avallon, Langres, Chaumont, Dole, Châtillon-sur-Seine), avec une icône, la température actuelle et les températures mini et maxi du jour ; un horoscope du jour : le ciel du zodiaque (les douze signes sur un cercle) et la grille des douze signes avec leurs dates, qui sont tous des liens vers horoscope.fr. Les données sont mises à jour au plus une fois par heure. Un clic ouvre la page du site concerné, dans un nouvel onglet. Ces informations ne demandent aucun compte.
-- **Barre du bas**, pour tout le monde : Actualité, Info CSE, Avantage CSE, Questions. L’application s’ouvre sur Info CSE. Sur Info CSE, une pastille rouge indique le nombre d’actualités publiées ou modifiées depuis la dernière ouverture de l’onglet sur cet appareil ; un brouillon ne compte pas. La première ouverture sur un appareil ne compte rien.
+- **Barre du bas**, pour tout le monde : Actualité, Info CSE, Avantage CSE, Conseil CSE. L’application s’ouvre sur Info CSE. Sur Info CSE, une pastille rouge indique le nombre d’actualités publiées ou modifiées depuis la dernière ouverture de l’onglet sur cet appareil ; un brouillon ne compte pas. La première ouverture sur un appareil ne compte rien.
 - **En haut de l’écran** : pour les administrateurs, Salariés, sous l’enveloppe, dans l’angle bas à gauche ; pour les élus éditeurs, Publier, sous « Quitter », dans l’angle bas à droite. Ces boutons concernent les personnes ciblées : ils ne sont pas dans la barre du bas.
 - **Offres partenaires** : partenaire, titre, description, image, lien vers le site du CSE, date limite. Le détail reste sur le site.
 - Les brouillons ne sont visibles que des élus éditeurs.
-- **Questions du personnel** : sujet (droit du travail, fiche de paie, autre), question, disponibilités pour un échange (facultatif), choisies dans un petit calendrier : des jours touchés, une heure par jour, huit jours au plus. Seules les personnes désignées les lisent, y répondent et les marquent comme traitées. L’auteur d’une question, comme une personne désignée, peut la supprimer, répondue ou non ; la réponse part avec elle. Une question ne reçoit qu'une réponse, envoyée à son auteur et à lui seul ; elle ne peut plus être modifiée. Les questions reçues s'ouvrent depuis une enveloppe en haut de l'écran, qui indique le nombre de questions non traitées. L'auteur d'une question reçoit une enveloppe, un volet et une pastille sur l'onglet Questions quand une réponse arrive ; la personne désignée reçoit une enveloppe et un volet quand une question nouvelle arrive. Le volet, qui apparaît en bas de l’écran, se referme seul au bout de 12 secondes, ou à la demande ; l’enveloppe et la pastille restent jusqu’à la lecture. Chaque question forme son propre bloc, et sa réponse s'affiche dans un bloc distinct. Un administrateur ne les lit que s’il est désigné lui-même. Le formulaire ne demande aucune appartenance syndicale. Une question peut joindre une seule pièce : une photo ou un PDF, 5 Mo au maximum. Elle est visible de son auteur et de toutes les personnes désignées.
+- **Demandes du personnel** : sujet (droit du travail, fiche de paie, autre), demande, disponibilités pour un échange (facultatif), choisies dans un petit calendrier : des jours touchés, une heure par jour, huit jours au plus. Seules les personnes désignées les lisent, y répondent et les marquent comme traitées. L’auteur d’une demande, comme une personne désignée, peut la supprimer, répondue ou non ; la réponse part avec elle. Une demande ne reçoit qu'une réponse, envoyée à son auteur et à lui seul ; elle ne peut plus être modifiée. Les demandes reçues s'ouvrent depuis une enveloppe en haut de l'écran, qui indique le nombre de demandes non traitées. L'auteur d'une demande reçoit une enveloppe, un volet et une pastille sur l'onglet Conseil CSE quand une réponse arrive ; la personne désignée reçoit une enveloppe et un volet quand une demande nouvelle arrive. Le volet, qui apparaît en bas de l’écran, se referme seul au bout de 12 secondes, ou à la demande ; l’enveloppe et la pastille restent jusqu’à la lecture. Chaque demande forme son propre bloc, et sa réponse s'affiche dans un bloc distinct. Un administrateur ne les lit que s’il est désigné lui-même. Le formulaire ne demande aucune appartenance syndicale. Une demande peut joindre une seule pièce : une photo ou un PDF, 5 Mo au maximum. Elle est visible de son auteur et de toutes les personnes désignées.
 
 ## 6. Données traitées
 
-- Salariés : identifiant, nom, prénom, rôle, statut, compte créé ou non, désignation pour recevoir les questions.
+- Salariés : identifiant, nom, prénom, rôle, statut, compte créé ou non, désignation pour recevoir les demandes.
 - Comptes : une adresse technique qui n'est jamais un courriel réel, et le code personnel, conservé sous forme d'empreinte par le service d'authentification et jamais affiché.
-- Questions : auteur, sujet, texte, disponibilités, état (traitée ou non, répondue ou non), date. Elles sont supprimées avec la personne qui les a envoyées, et leur auteur peut les supprimer à tout moment. Une pièce jointe (photo ou PDF) est rangée dans un espace privé : elle part avec sa question, ou avec la personne qui l'a déposée.
-- Réponses : texte, date et nom de la personne qui a répondu. Elles ne sont lisibles que par l'auteur de la question et par la personne qui a répondu. Elles sont supprimées avec la question. Si la personne qui a répondu est supprimée, la réponse reste à l'auteur.
-- Dates de visite : pour chaque personne, la date où elle a ouvert pour la dernière fois « Mes questions » et la boîte des questions reçues. Elles ne servent qu'à signaler les nouveautés. Seule la personne peut les lire : aucun autre membre, administrateur compris, ne les voit. Elles sont supprimées avec la personne.
+- Demandes : auteur, sujet, texte, disponibilités, état (traitée ou non, répondue ou non), date. Elles sont supprimées avec la personne qui les a envoyées, et leur auteur peut les supprimer à tout moment. Une pièce jointe (photo ou PDF) est rangée dans un espace privé : elle part avec sa demande, ou avec la personne qui l'a déposée.
+- Réponses : texte, date et nom de la personne qui a répondu. Elles ne sont lisibles que par l'auteur de la demande et par la personne qui a répondu. Elles sont supprimées avec la demande. Si la personne qui a répondu est supprimée, la réponse reste à l'auteur.
+- Dates de visite : pour chaque personne, la date où elle a ouvert pour la dernière fois « Mes demandes » et la boîte des demandes reçues. Elles ne servent qu'à signaler les nouveautés. Seule la personne peut les lire : aucun autre membre, administrateur compris, ne les voit. Elles sont supprimées avec la personne.
 - Repère des actualités vues : une date par personne et par appareil, gardée dans le stockage local du navigateur, pour la pastille d’Actualités. Elle n’est jamais envoyée au serveur.
-- Durée de conservation des questions : proposition de six mois après traitement, pas encore automatisée.
+- Durée de conservation des demandes : proposition de six mois après traitement, pas encore automatisée.
 - Contenus publiés, avec leur auteur.
 - Hors périmètre : e-mail, téléphone, adresse, matricule, salaire, appartenance syndicale.
 - Aucune statistique de lecture nominative.
@@ -63,11 +63,11 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 ## 7. Hors version 1
 
 - Demande de conseil en cas de litige.
-- Enregistrement de l’appartenance syndicale, ou d’une inscription auprès d’un représentant : donnée sensible, hors version 1. Les questions passent par le menu « Questions », sans indication d’organisation.
+- Enregistrement de l’appartenance syndicale, ou d’une inscription auprès d’un représentant : donnée sensible, hors version 1. Les demandes passent par le menu « Conseil CSE », sans indication d’organisation.
 - Fiches sur le droit du travail (à décider : version 1 ou version 2).
 - Notifications sur le téléphone (push) : hors version 1. Les avis ne s'affichent que dans l'application, relevés toutes les 60 secondes et au retour sur l'application.
 - Modification ou retrait d'une réponse déjà envoyée.
-- Échange de plusieurs messages sur une même question.
+- Échange de plusieurs messages sur une même demande.
 - Validation à deux pour publier (possible en version 2).
 
 ## 8. Technique
@@ -77,10 +77,10 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - Infos du jour : franceinfo (titres et photos), Open-Meteo (météo), horoscope.fr (liens seulement), Force Ouvrière (trois articles et leur photo, relevés dans `web/force-ouvriere.json`), sans compte ni clé. L’application n’envoie à Open-Meteo que les coordonnées de sept villes, sans nom ni identifiant ; chaque site reçoit l’adresse de connexion de l’appareil, comme tout site web. Conditions d’usage à régler avant la mise en service : Open-Meteo, gratuit pour un usage non commercial seulement, avec mention de la source ; franceinfo, dont les conditions interdisent l’accès automatisé pour réutiliser ses contenus sans accord écrit ; Force Ouvrière, dont le site interdit la reproduction sans accord préalable : le CSE déclare avoir cet accord, à conserver par écrit. Sans cet accord, il faudrait revenir au lien seul.
 - Création de compte : fonction serveur `inscrire`, appelée sans connexion. Elle ne crée un compte que pour une personne figurant sur la liste et n'ayant pas encore de compte. Elle ne précise jamais la raison d'un refus.
 - Gestion des personnes : fonction serveur `admin-membres`, réservée aux administrateurs.
-- Réponses aux questions : écrites par la fonction de la base `repondre_demande`, qui refuse elle-même : une personne non désignée, sa propre question, une seconde réponse, un texte vide ou de plus de 2000 caractères.
+- Réponses aux demandes : écrites par la fonction de la base `repondre_demande`, qui refuse elle-même : une personne non désignée, sa propre demande, une seconde réponse, un texte vide ou de plus de 2000 caractères.
 - Avis dans l'application : fonctions de la base `avis_questions` (nombres seulement) et `marquer_vu` (date de visite de la personne connectée). L'application les appelle à l'ouverture de l'écran et toutes les 60 secondes.
 - Les clés d'administration restent côté serveur : aucune n'est présente dans le navigateur.
-- Pièces jointes aux questions : bucket privé `pieces-jointes`, 5 Mo, photos (JPEG, réduites à 2000 px) et PDF. Une adresse temporaire d'une heure ne donne accès qu'à l'auteur de la question et aux personnes désignées, et seulement pour une question à laquelle le fichier est joint. La suppression d'une question retire son fichier ; la suppression d'une personne (fonction `admin-membres`) retire tous ses fichiers.
+- Pièces jointes aux demandes : bucket privé `pieces-jointes`, 5 Mo, photos (JPEG, réduites à 2000 px) et PDF. Une adresse temporaire d'une heure ne donne accès qu'à l'auteur de la demande et aux personnes désignées, et seulement pour une demande à laquelle le fichier est joint. La suppression d'une demande retire son fichier ; la suppression d'une personne (fonction `admin-membres`) retire tous ses fichiers.
 - Le QR code est généré dans le navigateur : aucun service externe ne reçoit les liens ni les noms.
 - Nom de l'application (« Espace CSE ») : réglé dans `web/config.js`. Le logo de la société (`web/logo-cerp.png`) est affiché centré en haut de l’en-tête, puis le titre en capitales dessous, « CSE » en vert du logo. Sur l’écran principal, le nom et la fonction de la personne sont sous le titre. Le même en-tête ouvre l’écran de connexion (avec la phrase d’aide sous le titre), l’écran « Créer mon compte » et l’affiche imprimée. Le nom de la société n’est écrit nulle part à l’écran : le logo le porte.
 - Démonstration : mode autonome avec données fictives, pour valider le parcours avant la mise en service. Dans la démonstration, l'onglet Info / météo n'appelle aucun site : la météo est fictive, et les titres sont une copie figée du 6 décembre 2026, sans photo. L'adresse `?infos=reelles` rétablit les appels réels, pour les tests.
@@ -93,11 +93,11 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - Comptes Supabase et domaine, au nom du CSE.
 - Charte de publication, rédigée par le CSE.
 - Fiches de paie en pièce jointe : une fiche de paie contient le salaire, donnée listée hors périmètre en section 6. Faut-il autoriser ces pièces, les limiter, ou les refuser ? Décision à prendre avant la mise en service.
-- Pièces jointes : photos et PDF seulement, 5 Mo au maximum, une seule pièce par question. À valider.
-- Conservation des pièces jointes : elles suivent la question, donc la même proposition de six mois après traitement, pas encore automatisée.
+- Pièces jointes : photos et PDF seulement, 5 Mo au maximum, une seule pièce par demande. À valider.
+- Conservation des pièces jointes : elles suivent la demande, donc la même proposition de six mois après traitement, pas encore automatisée.
 - Création de compte : faut-il qu'un administrateur valide chaque inscription ? C'est plus sûr, mais plus lourd pour les administrateurs.
 - Premier à s'inscrire : une personne qui connaît le nom d'un collègue peut créer son compte avant lui. La réinitialisation permet de corriger ensuite. Un jeton à usage unique serait plus solide : point à trancher.
-- Liste des personnes désignées pour recevoir les questions : faut-il l'afficher aux salariés, pour la transparence ?
-- Sujets des questions : à valider.
-- Une question ne reçoit qu'une réponse. Faut-il permettre un échange de plusieurs messages ?
+- Liste des personnes désignées pour recevoir les demandes : faut-il l'afficher aux salariés, pour la transparence ?
+- Sujets des demandes : à valider.
+- Une demande ne reçoit qu'une réponse. Faut-il permettre un échange de plusieurs messages ?
 - Connexion sur iPhone : l'application installée et Safari ont en général des mémoires séparées. À vérifier sur un appareil réel.

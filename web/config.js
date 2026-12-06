@@ -6,7 +6,7 @@ export const CONFIG = {
   supabaseUrl: '',                 // ex. 'https://xxxxxxxx.supabase.co'
   supabaseAnonKey: '',             // clé « anon public » du projet (jamais la clé service_role)
   domaineEmail: 'cse.invalid',     // domaine technique des comptes : identique dans la fonction admin-membres
-  // Onglet « Info / météo », dans cet ordre : à la une, lien vers Force Ouvrière, météo, horoscope.
+  // Onglet « Info / météo », dans cet ordre : à la une, météo, horoscope.
   // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.
   actualites: {
     libelle: 'franceinfo',
@@ -14,11 +14,13 @@ export const CONFIG = {
     flux: 'https://www.franceinfo.fr/titres.rss',
     nombre: 3,
   },
-  // Force Ouvrière : lien seulement. Son site interdit la reproduction de ses contenus sans accord préalable :
-  // l'application n'en copie ni les titres ni les photos.
+  // Force Ouvrière, en bas de l'onglet Actualités, après les actualités du CSE : les trois articles les plus récents (titre, lien, date, photo) sont
+  // relevés dans le fichier `donnees` par scripts/actualiser-force-ouvriere.py. Accord de Force Ouvrière pour utiliser
+  // son site, déclaré par le CSE : à conserver par écrit.
   forceOuvriere: {
     libelle: 'Force Ouvrière',
     lien: 'https://www.force-ouvriere.fr/',
+    donnees: 'force-ouvriere.json',
   },
   // Météo : coordonnées des villes (Open-Meteo) et page Météo-France de chacune.
   meteo: {

@@ -1265,19 +1265,14 @@ const ILLUSTRATION_CIEL = `
   <circle cx="262" cy="40" r="24" fill="#f7eccf" mask="url(#croissant)"/>
 </svg>`;
 
-// Onglet « Info / météo » : à la une (titres d'un flux d'information), lien vers Force Ouvrière, météo de la région, horoscope (liens vers le site).
+// Onglet « Info / météo » : à la une (titres d'un flux d'information), météo de la région, horoscope (liens vers le site).
 function blocInfosDuJour() {
-  const { horoscope, actualites, forceOuvriere } = CONFIG;
+  const { horoscope, actualites } = CONFIG;
   return `
   <section class="carte actus-du-jour" aria-labelledby="titre-actus-du-jour">
     <h2 id="titre-actus-du-jour">À la une</h2>
     <div id="actus-du-jour"><p class="muet">Chargement des titres…</p></div>
     <p class="meta">Titres : <a href="${esc(actualites.lien)}" target="_blank" rel="noopener noreferrer">${esc(actualites.libelle)}</a>, un site extérieur. Un clic ouvre l’article sur son site.</p>
-  </section>
-  <section class="carte" aria-labelledby="titre-force-ouvriere">
-    <h2 id="titre-force-ouvriere">${esc(forceOuvriere.libelle)}</h2>
-    <p class="meta">Les articles se lisent sur son site, un site extérieur qui s’ouvre dans un nouvel onglet.</p>
-    <a class="btn" href="${esc(forceOuvriere.lien)}" target="_blank" rel="noopener noreferrer">Lire les articles sur ${esc(forceOuvriere.libelle)}</a>
   </section>
   <section class="carte meteo" aria-labelledby="titre-meteo">
     <div class="meteo-entete"><h2 id="titre-meteo">Météo de la région</h2><span class="meta" id="meteo-maj"></span></div>
@@ -1418,11 +1413,47 @@ function actualiserInfos() {
 }
 
 async function vueActus() {
-  const items = await etat.api.lister('actualites');
+  const [items, bloc] = await Promise.all([etat.api.lister('actualites'), blocForceOuvriere()]);
   // La liste montrée est vue sur cet appareil : le repère avance, et la pastille s'éteint.
   ecrireVuActus(plusRecenteActu(items));
   etat.actusNouvelles = 0;
-  return items.length ? await listeActus(items) : '<p class="muet">Aucune actualité pour le moment.</p>';
+  const liste = items.length ? await listeActus(items) : '<p class="muet">Aucune actualité pour le moment.</p>';
+  return liste + bloc;
+}
+
+// Date au format AAAA-MM-JJ, en français ; vide si la date manque ou est mal écrite.
+const dateAffichee = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d ?? '') ? dateLongue(`${d}T12:00:00`) : '');
+
+// Force Ouvrière, en bas de l'onglet Actualités, après les actualités du CSE : les trois articles les plus récents, avec leur photo, relevés dans
+// web/force-ouvriere.json par scripts/actualiser-force-ouvriere.py. Si le fichier ne se lit pas, le lien vers le site reste.
+async function blocForceOuvriere() {
+  const { libelle, lien, donnees } = CONFIG.forceOuvriere;
+  let fichier = null;
+  try {
+    const rep = await fetch(donnees);
+    if (rep.ok) fichier = await rep.json();
+  } catch (_) { /* hors connexion, ou fichier absent : le lien reste */ }
+  const articles = (Array.isArray(fichier?.articles) ? fichier.articles : [])
+    .filter((a) => a?.titre && /^https:\/\//.test(a.lien ?? ''));
+  const releve = dateAffichee(fichier?.releve);
+  return `
+  <section class="carte force-ouvriere" aria-labelledby="titre-force-ouvriere">
+    <h2 id="titre-force-ouvriere">${esc(libelle)}</h2>
+    ${articles.length ? `
+    <ul class="actus-liste">
+      ${articles.map((a) => `
+      <li>
+        <a class="actus-ligne" href="${esc(a.lien)}" target="_blank" rel="noopener noreferrer">
+          ${a.image ? `<img class="actus-image" src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+          <strong class="actus-titre">${esc(a.titre)}</strong>
+          ${dateAffichee(a.date) ? `<span class="actus-resume">${esc(dateAffichee(a.date))}</span>` : ''}
+          <span class="actus-lien">Lire l’article sur ${esc(libelle)}</span>
+        </a>
+      </li>`).join('')}
+    </ul>` : ''}
+    <p class="meta">${releve ? `Articles relevés le ${esc(releve)}. ` : ''}Un site extérieur : un clic ouvre l’article sur son site, dans un nouvel onglet.</p>
+    <a class="btn" href="${esc(lien)}" target="_blank" rel="noopener noreferrer">Lire les articles sur ${esc(libelle)}</a>
+  </section>`;
 }
 
 // L'onglet « Info / météo » : à la une, météo de la région, horoscope.

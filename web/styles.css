@@ -54,7 +54,7 @@ h1, h2 { line-height: 1.25; }
   flex: 1 1 auto; min-height: 56px; padding: 0 2px; border: 0; background: none;
   font: inherit; font-size: 13px; color: var(--gris); cursor: pointer;
 }
-/* Six onglets (administrateur) : chaque libellé garde la place de son texte ; sur un écran très étroit, un peu plus petit. */
+/* Quatre onglets : chaque libellé garde la place de son texte ; sur un écran très étroit, un peu plus petit. */
 @media (max-width: 340px) { .onglets button { font-size: 12px; } }
 .onglets button[aria-current="page"] {
   color: var(--bleu); font-weight: 700;
@@ -130,6 +130,19 @@ input[type="checkbox"] { width: 22px; height: 22px; padding: 0; }
 /* Écrans de connexion, d’inscription et affiche : même bandeau que dans l’appli, sans rester collé en haut (le clavier du téléphone ne doit pas le cacher) */
 .entete-ecran { position: static; }
 .connexion.sous-entete { min-height: 0; align-content: start; }
+/* Case « Rester connecté » de l'écran de connexion : un carré bien visible, avec une coche bleue */
+.formulaire .case-rester input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; position: relative;
+  flex: 0 0 28px; width: 28px; height: 28px; margin: 0;
+  border: 2px solid var(--bleu); border-radius: 7px; background: #fff; cursor: pointer;
+}
+.formulaire .case-rester input[type="checkbox"]::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  background: var(--bleu); transform: scale(0); transition: transform 0.12s ease-in-out;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+.formulaire .case-rester input[type="checkbox"]:checked::before { transform: scale(1); }
+.formulaire .case-rester input[type="checkbox"]:focus-visible { outline: 3px solid var(--bleu-clair); outline-offset: 2px; }
 
 /* Personnes : une ligne par personne, qui s’ouvre pour afficher ses actions */
 .recherche { display: block; margin-bottom: 12px; }
@@ -201,6 +214,11 @@ details[open] > summary::after { transform: rotate(-135deg); }
   display: flex; align-items: center; justify-content: space-between;
 }
 .entete-gauche { display: flex; gap: 6px; }
+.entete-droite { display: flex; align-items: center; gap: 6px; }
+/* Mêmes hauteurs que l'enveloppe, à gauche comme à droite */
+.entete-actions .btn.petit { min-height: 46px; font-size: 15px; }
+/* Salariés et Publier, en haut : l'écran ouvert est marqué en bleu */
+.entete-actions .outil-entete[aria-current="page"] { background: var(--bleu); color: #fff; }
 .enveloppe {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 46px; height: 46px; padding: 0; border: 0; border-radius: 12px;

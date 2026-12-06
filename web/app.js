@@ -763,8 +763,8 @@ async function rendre() {
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
       <div class="entete-actions">
-        <div class="entete-gauche"><div id="zone-enveloppes">${enveloppes(avis)}</div></div>
-        <button class="btn petit secondaire" data-action="deconnexion">Quitter</button>
+        <div class="entete-gauche"><div id="zone-enveloppes">${enveloppes(avis)}</div>${outilGauche()}</div>
+        <div class="entete-droite">${outilDroite()}<button class="btn petit secondaire" data-action="deconnexion">Quitter</button></div>
       </div>
       <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="236" height="192">
       <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
@@ -998,12 +998,10 @@ async function ouvrirOnglet(onglet) {
   await rendre();
 }
 
-// Barre du bas : Info / météo, puis Actualités, Offres et Questions. Deux pastilles rouges : Actualités compte les
-// actualités nouvelles, Questions les réponses reçues et non lues.
+// Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, puis Questions. Deux pastilles rouges : Info CSE compte
+// les nouvelles, Questions les réponses reçues et non lues. Publier et Salariés sont en haut de l'écran (outilDroite, outilGauche).
 function navigation(avis) {
-  const liste = [['info', 'Info / météo'], ['actus', 'Actualités'], ['offres', 'Offres'], ['questions', 'Questions']];
-  if (estEditeur()) liste.push(['publier', 'Publier']);
-  if (estAdmin()) liste.push(['membres', 'Personnes']);
+  const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['questions', 'Questions']];
   const reponses = avis?.reponsesNouvelles ?? 0;
   const nouvelles = etat.actusNouvelles ?? 0;
   return liste
@@ -1026,6 +1024,18 @@ function boutonOnglet(id, libelle, nombre, accessible) {
   const courant = etat.onglet === id ? 'aria-current="page"' : '';
   if (!nombre) return `<button data-action="onglet" data-val="${id}" ${courant}>${libelle}</button>`;
   return `<button data-action="onglet" data-val="${id}" ${courant} aria-label="${esc(accessible)}"><span class="avec-pastille">${libelle}<span class="pastille-rouge" aria-hidden="true">${nombre}</span></span></button>`;
+}
+
+// Outils des administrateurs et des élus éditeurs, en haut de l'écran : Salariés à côté de l'enveloppe, Publier à côté de « Quitter ».
+function outilGauche() {
+  return estAdmin() ? boutonOutil('membres', 'Salariés') : '';
+}
+function outilDroite() {
+  return estEditeur() ? boutonOutil('publier', 'Publier') : '';
+}
+function boutonOutil(id, libelle) {
+  const courant = etat.onglet === id ? ' aria-current="page"' : '';
+  return `<button class="btn petit secondaire outil-entete" data-action="onglet" data-val="${id}"${courant}>${libelle}</button>`;
 }
 
 // Redessine la barre du bas seule, avec ses pastilles à jour.
@@ -1072,8 +1082,8 @@ function vueConnexion() {
       <label>Code personnel
         <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required>
       </label>
-      <label class="case">
-        <input type="checkbox" name="rester">
+      <label class="case case-rester">
+        <input type="checkbox" name="rester" checked>
         <span>Rester connecté sur cet appareil : je n’aurai plus à taper mon nom et mon prénom.</span>
       </label>
       <button class="btn" type="submit">Se connecter</button>
@@ -1937,7 +1947,7 @@ async function vueMembres() {
     </details>
   </section>
   <section class="bloc">
-    <h2>Personnes (${etat.membres.length})</h2>
+    <h2>Salariés (${etat.membres.length})</h2>
     <p class="meta">${sansCompte} personne(s) n’ont pas encore créé leur compte. Ouvrez une ligne pour voir les actions sur la personne, dont la désignation pour recevoir les questions du personnel. Un administrateur ne lit ces questions que s’il est lui-même désigné.</p>
     <input class="recherche" type="search" data-input="filtre" value="${esc(etat.filtre)}" placeholder="Nom, prénom ou rôle" aria-label="Rechercher dans les personnes" autocomplete="off">
     <div id="liste-membres">${listePersonnes()}</div>

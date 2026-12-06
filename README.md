@@ -67,7 +67,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 - `supabase/functions/inscrire/` : création du compte par la personne, si elle figure sur la liste.
 - `supabase/functions/admin-membres/` : ajout, réinitialisation, rôles, statut et suppression des personnes. Réservée aux administrateurs.
 - `supabase/functions/_shared/` : règle de l'identifiant, commune aux deux fonctions.
-- `scripts/actualiser-force-ouvriere.py` : relève les trois articles les plus récents de Force Ouvrière dans `web/force-ouvriere.json`. Python 3 suffit, sans bibliothèque à installer.
+- `scripts/actualiser-force-ouvriere.py` : relève les trois articles les plus récents de Force Ouvrière dans `web/force-ouvriere.json`. Le workflow de publication le relance toutes les six heures. Python 3 suffit, sans bibliothèque à installer.
 - `docs/cahier-des-charges.md` : périmètre et règles de fonctionnement.
 
 ## Points à connaître
@@ -75,6 +75,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 - Le domaine technique des comptes (`cse.invalid`) doit être identique dans `web/config.js` (`domaineEmail`) et dans les fonctions `inscrire` et `admin-membres`. Aucun courriel n'est envoyé à ce domaine.
 - Le QR code est général et ne contient aucun code. Quiconque le scanne peut créer le compte d'une personne figurant sur la liste, tant qu'elle ne l'a pas encore fait. Il est affiché une semaine au travail, puis retiré ; il reste disponible dans « Personnes ».
 - Premier à s'inscrire : une personne qui connaît le nom et le prénom d'un collègue peut créer son compte avant lui. La protection repose sur la liste et sur l'affichage au travail. En cas d'erreur, un administrateur réinitialise le compte. La liste indique « Créé » ou « Pas encore créé ».
+- Les articles de Force Ouvrière sont relevés toutes les six heures par le workflow de publication. GitHub suspend les lancements programmés d'un dépôt public après soixante jours sans aucune modification : dans ce cas, réactiver le workflow depuis l'onglet Actions.
 - Homonymes : deux personnes portant le même nom et le même prénom ne peuvent pas être distinguées.
 - Une réinitialisation supprime aussi la désignation pour recevoir les questions.
 - Réponses : une personne désignée répond depuis l'enveloppe, en haut de l'écran. Sa réponse est envoyée à l'auteur de la question, et à lui seul. Une question ne reçoit qu'une réponse, qui ne peut plus être modifiée. Avis dans l'application : une enveloppe, un volet et une pastille sur l'onglet Questions signalent à l'auteur une réponse reçue ; une enveloppe et un volet signalent à la personne désignée une question nouvelle. Le volet, en bas de l'écran, se referme seul au bout de 12 secondes, ou à la demande ; l'enveloppe et la pastille restent jusqu'à la lecture. Ils sont relevés toutes les 60 secondes et au retour sur l'application. Aucune notification sur le téléphone (hors version 1). Les dates de visite servant à ces avis ne sont lisibles que par la personne concernée. Si la personne qui a répondu est supprimée, sa réponse reste à l'auteur, avec son nom.

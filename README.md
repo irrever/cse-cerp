@@ -30,6 +30,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
    1. `supabase/migrations/0001_init.sql`
    2. `supabase/migrations/0002_questions.sql`
    3. `supabase/migrations/0003_inscription.sql`
+   4. `supabase/migrations/0004_reponses.sql`
 4. Réglages d'authentification du projet :
    - longueur minimale du mot de passe : 6, car le code personnel en compte 6. Si le réglage est plus élevé, la création de compte échoue ;
    - inscriptions publiques désactivées : les comptes ne se créent que par la fonction `inscrire`.
@@ -58,7 +59,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 ## Structure
 
 - `web/` : application (HTML, CSS, JavaScript, service worker, manifeste, icônes). Le QR code est généré dans le navigateur, avec `web/vendor/qrcode-generator.js`.
-- `supabase/migrations/` : tables, règles d'accès, stockage, inscription.
+- `supabase/migrations/` : tables, règles d'accès, stockage, inscription, réponses aux questions.
 - `supabase/functions/inscrire/` : création du compte par la personne, si elle figure sur la liste.
 - `supabase/functions/admin-membres/` : ajout, réinitialisation, rôles, statut et suppression des personnes. Réservée aux administrateurs.
 - `supabase/functions/_shared/` : règle de l'identifiant, commune aux deux fonctions.
@@ -71,6 +72,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 - Premier à s'inscrire : une personne qui connaît le nom et le prénom d'un collègue peut créer son compte avant lui. La protection repose sur la liste et sur l'affichage au travail. En cas d'erreur, un administrateur réinitialise le compte. La liste indique « Créé » ou « Pas encore créé ».
 - Homonymes : deux personnes portant le même nom et le même prénom ne peuvent pas être distinguées.
 - Une réinitialisation supprime aussi la désignation pour recevoir les questions.
+- Réponses : une personne désignée répond depuis l'enveloppe, en haut de l'écran. Sa réponse est envoyée à l'auteur de la question, et à lui seul. Une question ne reçoit qu'une réponse, qui ne peut plus être modifiée. Aucune notification : l'auteur retrouve sa réponse dans « Mes questions ». Si la personne qui a répondu est supprimée, sa réponse reste à l'auteur, avec son nom.
 - Les administrateurs peuvent se désigner eux-mêmes pour recevoir les questions : à encadrer dans la charte du CSE.
 - Sur iPhone, l'application installée sur l'écran d'accueil n'a pas la connexion de Safari : après l'installation, la personne se reconnecte une fois, avec nom, prénom et code. À vérifier sur un appareil réel.
 - Ne jamais committer de liste nominative. Le `.gitignore` exclut les fichiers `.csv`.

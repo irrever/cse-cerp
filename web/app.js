@@ -110,6 +110,7 @@ function semerDemo() {
       membre('demo-lea', 'Dupont', 'Léa', 'salarie', false),
     ],
     destinataires: ['demo-admin'],
+    reponses: [],
     demandes: [
       {
         id: 'q1', membre_id: 'demo-salarie', auteur: 'Salarié Démo', sujet: 'fiche_paie',
@@ -183,6 +184,12 @@ function apiDemo() {
     lecteur.onerror = () => ko(lecteur.error);
     lecteur.readAsDataURL(fichier);
   });
+
+  // Réponse visible seulement par son auteur et par la personne qui a répondu (même règle que dans la base).
+  const avecReponse = (d, q, m) => {
+    const r = (d.reponses ?? []).find((x) => x.demande_id === q.id && (x.membre_id === m.id || q.membre_id === m.id));
+    return { ...q, reponse: r ? { repondant: r.repondant, texte: r.texte, cree_le: r.cree_le } : null };
+  };
 
   return {
     mode: 'demo',
@@ -307,15 +314,52 @@ function apiDemo() {
       d.membres = d.membres.filter((m) => m.id !== id);
       d.destinataires = d.destinataires.filter((x) => x !== id);
       d.demandes = d.demandes.filter((q) => q.membre_id !== id);
+      // Comme dans la base : la réponse reste à l'auteur même si la personne qui a répondu est supprimée.
+      d.reponses = (d.reponses ?? [])
+        .filter((r) => d.demandes.some((q) => q.id === r.demande_id))
+        .map((r) => (r.membre_id === id ? { ...r, membre_id: null } : r));
       ecrireDemo(d);
     },
     async estDestinataire() {
       return designe(lireDemo());
     },
-    async demandes() {
+    // Questions reçues : seulement pour une personne désignée, sans les siennes.
+    async recues() {
       const d = lireDemo();
       if (!designe(d)) return [];
-      return [...d.demandes].sort((a, b) => b.cree_le.localeCompare(a.cree_le));
+      const m = moi(d);
+      return d.demandes
+        .filter((q) => q.membre_id !== m.id)
+        .map((q) => avecReponse(d, q, m))
+        .sort((a, b) => b.cree_le.localeCompare(a.cree_le));
+    },
+    // Questions envoyées par la personne connectée, avec sa réponse quand elle existe.
+    async mesDemandes() {
+      const d = lireDemo();
+      const m = exiger(d);
+      return d.demandes
+        .filter((q) => q.membre_id === m.id)
+        .map((q) => avecReponse(d, q, m))
+        .sort((a, b) => b.cree_le.localeCompare(a.cree_le));
+    },
+    // Même ordre de contrôle que la fonction repondre_demande de la base.
+    async repondre(id, texte) {
+      const d = lireDemo();
+      const m = exiger(d);
+      if (!d.destinataires.includes(m.id)) throw new Error('Seule une personne désignée peut répondre à une question.');
+      const reponse = String(texte ?? '').trim();
+      if (!reponse || [...reponse].length > 2000) throw new Error('La réponse doit comporter entre 1 et 2000 caractères.');
+      const q = d.demandes.find((x) => x.id === id);
+      if (!q) throw new Error('Cette question n’existe plus.');
+      if (q.membre_id === m.id) throw new Error('On ne répond pas à sa propre question.');
+      d.reponses = d.reponses ?? [];
+      if (d.reponses.some((r) => r.demande_id === id)) throw new Error('Cette question a déjà reçu une réponse.');
+      d.reponses.push({
+        demande_id: id, membre_id: m.id, repondant: `${m.prenom} ${m.nom}`, texte: reponse, cree_le: new Date().toISOString(),
+      });
+      q.repondue = true;
+      q.traitee = true;
+      ecrireDemo(d);
     },
     async envoyerDemande(demande) {
       const d = lireDemo();
@@ -326,6 +370,7 @@ function apiDemo() {
         membre_id: m.id,
         auteur: `${m.prenom} ${m.nom}`,
         traitee: false,
+        repondue: false,
         cree_le: new Date().toISOString(),
       });
       ecrireDemo(d);
@@ -342,6 +387,7 @@ function apiDemo() {
       const d = lireDemo();
       exigerDestinataire(d);
       d.demandes = d.demandes.filter((x) => x.id !== id);
+      d.reponses = (d.reponses ?? []).filter((r) => r.demande_id !== id);
       ecrireDemo(d);
     },
     async changerDestinataire(id, actif) {
@@ -385,6 +431,16 @@ function apiSupabase(sb) {
     if (error) throw new Error(await messageErreur(error));
     return data;
   };
+
+  // Désignation : la base répond elle-même (fonction est_destinataire).
+  const estDesigne = async () => {
+    const { data, error } = await sb.rpc('est_destinataire');
+    if (error) throw error;
+    return data === true;
+  };
+  // Une question avec sa réponse embarquée ; la base ne renvoie la réponse qu'à son auteur et à la personne qui a répondu.
+  const COLONNES_DEMANDE = '*, reponses_demandes(repondant, texte, cree_le)';
+  const normaliser = ({ reponses_demandes: reponses, ...demande }) => ({ ...demande, reponse: reponses?.[0] ?? null });
 
   return {
     mode: 'supabase',
@@ -447,15 +503,28 @@ function apiSupabase(sb) {
       const ids = new Set(designes.map((x) => x.membre_id));
       return data.map((m) => ({ ...m, inscrit: m.user_id !== null, destinataire: ids.has(m.id) }));
     },
-    async estDestinataire() {
-      const { data, error } = await sb.rpc('est_destinataire');
+    estDestinataire: () => estDesigne(),
+    // Questions reçues : seulement pour une personne désignée, sans les siennes.
+    async recues() {
+      if (!(await estDesigne())) return [];
+      const m = await moi();
+      const { data, error } = await sb.from('demandes').select(COLONNES_DEMANDE)
+        .neq('membre_id', m.id).order('cree_le', { ascending: false });
       if (error) throw error;
-      return data === true;
+      return data.map(normaliser);
     },
-    async demandes() {
-      const { data, error } = await sb.from('demandes').select('*').order('cree_le', { ascending: false });
+    // Questions envoyées par la personne connectée, avec sa réponse quand elle existe.
+    async mesDemandes() {
+      const m = await moi();
+      const { data, error } = await sb.from('demandes').select(COLONNES_DEMANDE)
+        .eq('membre_id', m.id).order('cree_le', { ascending: false });
       if (error) throw error;
-      return data;
+      return data.map(normaliser);
+    },
+    // La fonction de la base refuse seule ce qui n'est pas permis (personne non désignée, auto-réponse, deuxième réponse, texte vide ou trop long).
+    async repondre(id, texte) {
+      const { error } = await sb.rpc('repondre_demande', { p_demande: id, p_texte: texte });
+      if (error) throw error;
     },
     async envoyerDemande(demande) {
       const { error } = await sb.from('demandes').insert(demande);
@@ -498,6 +567,7 @@ const VUES = {
   publier: () => vuePublier(),
   membres: () => vueMembres(),
   questions: () => vueQuestions(),
+  reception: () => vueReception(),
 };
 
 async function rendre() {
@@ -510,6 +580,7 @@ async function rendre() {
   if ((etat.onglet === 'publier' && !estEditeur()) || (etat.onglet === 'membres' && !estAdmin())) {
     etat.onglet = 'actus';
   }
+  const reception = await infosReception().catch(() => null);
   app.innerHTML = `
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
@@ -518,11 +589,36 @@ async function rendre() {
         <h1>${esc(CONFIG.nomAppli)}</h1>
         <small>${esc(etat.membre.prenom)} ${esc(etat.membre.nom)} · ${esc(ROLES[etat.membre.role] ?? '')}</small>
       </div>
-      <button class="btn petit secondaire" data-action="deconnexion">Quitter</button>
+      <div class="entete-actions">
+        ${reception ? boutonEnveloppe(reception.nonTraitees) : ''}
+        <button class="btn petit secondaire" data-action="deconnexion">Quitter</button>
+      </div>
     </header>
     <main class="contenu" id="contenu"></main>
     <nav class="onglets no-print">${navigation()}</nav>`;
   await afficherOnglet();
+}
+
+// L'enveloppe du haut n'existe que pour les personnes désignées : elle ouvre les questions reçues
+// et indique combien ne sont pas encore traitées.
+async function infosReception() {
+  if (!(await etat.api.estDestinataire())) return null;
+  const recues = await etat.api.recues();
+  return { nonTraitees: recues.filter((q) => !q.traitee).length };
+}
+
+function boutonEnveloppe(nonTraitees) {
+  const libelle = nonTraitees
+    ? `Questions reçues : ${nonTraitees} non traitée${nonTraitees > 1 ? 's' : ''}`
+    : 'Questions reçues';
+  return `
+    <button class="enveloppe" data-action="onglet" data-val="reception" aria-label="${esc(libelle)}" title="${esc(libelle)}" aria-pressed="${etat.onglet === 'reception'}">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+        <rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M3.5 6.5 12 13l8.5-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
+      ${nonTraitees ? `<span class="compteur">${nonTraitees}</span>` : ''}
+    </button>`;
 }
 
 function navigation() {
@@ -702,36 +798,85 @@ function ligne(table, x, libelle) {
 }
 
 // ---------- questions du personnel ----------
+// Tout membre pose une question et retrouve ses réponses dans « Mes questions ».
 async function vueQuestions() {
-  const estDesigne = await etat.api.estDestinataire();
-  const recues = estDesigne ? await etat.api.demandes() : [];
+  const mes = await etat.api.mesDemandes();
   return `
-    ${estDesigne ? blocDemandes(recues) : ''}
     <section class="bloc">
       <h2>Poser une question</h2>
-      <p class="meta">Votre question est lue seulement par les personnes désignées pour la recevoir.</p>
+      <p class="meta">Votre question est lue seulement par les personnes désignées pour la recevoir. La réponse vous est envoyée à vous seul, et apparaît dans « Mes questions ».</p>
       ${formQuestion()}
+    </section>
+    <section class="bloc">
+      <h2>Mes questions</h2>
+      ${mes.map(carteMaQuestion).join('') || '<p class="muet">Vous n’avez pas encore posé de question.</p>'}
     </section>`;
 }
 
-function blocDemandes(liste) {
-  const cartes = liste.map((q) => `
+function carteMaQuestion(q) {
+  let suite;
+  if (q.reponse) suite = blocReponse(q.reponse, `Réponse de ${q.reponse.repondant}`);
+  else if (q.traitee) suite = '<p class="meta">Traitée par la personne désignée, sans réponse écrite.</p>';
+  else suite = '<p class="meta"><span class="badge">En attente de réponse</span></p>';
+  return `
+    <article class="carte">
+      <div class="meta">${esc(SUJETS[q.sujet] ?? q.sujet)} · ${esc(dateHeure(q.cree_le))}</div>
+      <p>${paragraphe(q.question)}</p>
+      ${suite}
+    </article>`;
+}
+
+// Une réponse affichée : seulement à son auteur et à la personne qui a répondu.
+const blocReponse = (r, titre) => `
+  <div class="reponse">
+    <p class="meta"><strong>${esc(titre)}</strong> · ${esc(dateHeure(r.cree_le))}</p>
+    <p>${paragraphe(r.texte)}</p>
+  </div>`;
+
+// Boîte de réception (ouverte par l'enveloppe) : les questions reçues, avec la réponse à écrire.
+async function vueReception() {
+  if (!(await etat.api.estDestinataire())) {
+    return '<p class="muet">Cette boîte est réservée aux personnes désignées pour recevoir les questions.</p>';
+  }
+  const recues = await etat.api.recues();
+  return `
+    <section class="bloc">
+      <h2>Questions reçues</h2>
+      <p class="meta">Votre réponse est envoyée seulement à la personne qui a posé la question. Une question ne reçoit qu’une seule réponse ; les autres personnes désignées voient seulement qu’elle a été répondue.</p>
+      ${recues.map(carteRecue).join('') || '<p class="muet">Aucune question reçue pour le moment.</p>'}
+    </section>`;
+}
+
+function carteRecue(q) {
+  let reponse;
+  if (q.reponse) reponse = blocReponse(q.reponse, 'Votre réponse');
+  else if (q.repondue) reponse = '<p class="meta">Répondue par une autre personne désignée.</p>';
+  else reponse = formReponse(q);
+  return `
     <article class="carte">
       <div class="meta">${q.traitee ? 'Traitée' : '<span class="badge">Non traitée</span>'} · ${esc(dateHeure(q.cree_le))}</div>
       <strong>De : ${esc(q.auteur)}</strong>
       <div class="meta">${esc(SUJETS[q.sujet] ?? q.sujet)}</div>
       <p>${paragraphe(q.question)}</p>
       ${q.disponibilites ? `<p class="meta">Disponibilités : ${esc(q.disponibilites)}</p>` : ''}
+      ${reponse}
       <div class="actions marge">
         <button class="btn petit secondaire" data-action="basculer-demande" data-id="${esc(q.id)}" data-val="${q.traitee ? '0' : '1'}">${q.traitee ? 'Rouvrir' : 'Marquer comme traitée'}</button>
         <button class="btn petit danger" data-action="supprimer-demande" data-id="${esc(q.id)}">Supprimer</button>
       </div>
-    </article>`).join('');
+    </article>`;
+}
+
+function formReponse(q) {
   return `
-    <section class="bloc">
-      <h2>Questions reçues</h2>
-      ${cartes || '<p class="muet">Aucune question reçue pour le moment.</p>'}
-    </section>`;
+  <form class="formulaire reponse-formulaire" data-form="repondre" data-id="${esc(q.id)}">
+    <label>Votre réponse à ${esc(q.auteur)}
+      <textarea name="texte" maxlength="2000" required></textarea>
+    </label>
+    <p class="meta">Elle est envoyée seulement à ${esc(q.auteur)}. Une fois envoyée, elle ne peut plus être modifiée.</p>
+    <button class="btn" type="submit">Envoyer la réponse</button>
+    <p class="message" role="alert"></p>
+  </form>`;
 }
 
 function formQuestion() {
@@ -980,6 +1125,14 @@ async function traiter(form) {
   if (type === 'offre') return enregistrerContenu(fd, 'offres');
   if (type === 'ajouter-une-personne') return ajouterUneDepuisFormulaire(fd);
   if (type === 'ajouter-personnes') return ajouterDepuisFormulaire(fd);
+  if (type === 'repondre') {
+    const reponse = texte(fd.get('texte'));
+    if (!reponse) throw new Error('Écrivez votre réponse.');
+    if ([...reponse].length > 2000) throw new Error('Votre réponse dépasse 2000 caractères.');
+    await etat.api.repondre(form.dataset.id, reponse);
+    flash('Réponse envoyée. Seule la personne qui a posé la question la voit.');
+    return rendre();
+  }
   if (type === 'question') {
     const question = texte(fd.get('question'));
     const disponibilites = texte(fd.get('disponibilites'));
@@ -1031,7 +1184,7 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
-        Object.assign(etat, { membre: null, ecran: 'connexion', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set() });
+        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set() });
         await rendre();
         break;
       case 'partager-lien': {
@@ -1125,7 +1278,7 @@ document.addEventListener('click', async (ev) => {
       case 'basculer-demande':
         await etat.api.changerTraitee(id, val === '1');
         flash(val === '1' ? 'Question marquée comme traitée.' : 'Question rouverte.');
-        await afficherOnglet();
+        await rendre();
         break;
       case 'supprimer-demande':
         // Même confirmation dans la page que pour les autres suppressions.
@@ -1136,7 +1289,7 @@ document.addEventListener('click', async (ev) => {
         }
         await etat.api.supprimerDemande(id);
         flash('Question supprimée.');
-        await afficherOnglet();
+        await rendre();
         break;
     }
   } catch (e) {

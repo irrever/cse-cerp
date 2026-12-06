@@ -187,6 +187,25 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .qr-personnes svg { display: block; width: 100%; height: auto; }
 .adresse { font-size: 13px; color: var(--gris); word-break: break-all; text-align: center; }
 
+/* Questions : enveloppe de l’en-tête (personnes désignées), réponses reçues */
+.entete-actions { display: flex; align-items: center; gap: 8px; }
+.enveloppe {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 46px; height: 46px; padding: 0; border: 0; border-radius: 12px;
+  background: rgba(255, 255, 255, .14); color: #fff; cursor: pointer;
+}
+.enveloppe svg { display: block; }
+.enveloppe[aria-pressed="true"] { background: #fff; color: var(--bleu); }
+.enveloppe .compteur {
+  position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 999px; background: #fff; color: var(--rouge);
+  font-size: 13px; font-weight: 700; line-height: 22px; text-align: center;
+}
+.enveloppe[aria-pressed="true"] .compteur { background: var(--rouge); color: #fff; }
+.reponse { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--bleu-clair); }
+.reponse p { margin: 4px 0; }
+.reponse-formulaire { margin-top: 12px; }
+
 @media print {
   .no-print { display: none !important; }
   html, body { background: #fff; }

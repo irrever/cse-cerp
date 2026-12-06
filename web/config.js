@@ -1,8 +1,9 @@
 // Configuration. Tant que supabaseUrl est vide, l'application tourne en mode démonstration
 // (données fictives, stockées dans le navigateur).
 export const CONFIG = {
-  entreprise: 'Cerp Dijon',         // nom de la société, affiché au-dessus du nom de l'application
-  nomAppli: 'Espace CSE',          // nom provisoire, à remplacer
+  entreprise: 'Cerp Dijon',         // nom de la société (texte de remplacement du logo, invitation à créer un compte)
+  logo: 'logo-cerp.png',            // logo de la société, affiché dans l'en-tête (fichier du dossier web)
+  nomAppli: 'Espace CSE',          // nom provisoire, à remplacer ; « CSE » s'écrit en vert dans l'en-tête
   supabaseUrl: '',                 // ex. 'https://xxxxxxxx.supabase.co'
   supabaseAnonKey: '',             // clé « anon public » du projet (jamais la clé service_role)
   domaineEmail: 'cse.invalid',     // domaine technique des comptes : identique dans la fonction admin-membres
@@ -36,22 +37,23 @@ export const CONFIG = {
   },
   // Horoscope : horoscope.fr ne publie pas de flux. L'application ne montre que des liens vers les pages du jour,
   // qui s'ouvrent dans un nouvel onglet ; aucun texte d'horoscope n'est copié.
+  // symbole : glyphe du signe (︎ demande l'affichage en texte) ; debut et fin : dates de la période, en abrégé.
   horoscope: {
     libelle: 'horoscope.fr',
     lien: 'https://www.horoscope.fr/horoscopes/aujourdhui',
     signes: [
-      { nom: 'Bélier', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/belier' },
-      { nom: 'Taureau', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/taureau' },
-      { nom: 'Gémeaux', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/gemeaux' },
-      { nom: 'Cancer', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/cancer' },
-      { nom: 'Lion', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/lion' },
-      { nom: 'Vierge', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/vierge' },
-      { nom: 'Balance', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/balance' },
-      { nom: 'Scorpion', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/scorpion' },
-      { nom: 'Sagittaire', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/sagittaire' },
-      { nom: 'Capricorne', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/capricorne' },
-      { nom: 'Verseau', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/verseau' },
-      { nom: 'Poissons', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/poissons' },
+      { nom: 'Bélier', symbole: '♈︎', debut: '21 mars', fin: '19 avril', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/belier' },
+      { nom: 'Taureau', symbole: '♉︎', debut: '20 avril', fin: '20 mai', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/taureau' },
+      { nom: 'Gémeaux', symbole: '♊︎', debut: '21 mai', fin: '20 juin', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/gemeaux' },
+      { nom: 'Cancer', symbole: '♋︎', debut: '21 juin', fin: '22 juil.', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/cancer' },
+      { nom: 'Lion', symbole: '♌︎', debut: '23 juil.', fin: '22 août', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/lion' },
+      { nom: 'Vierge', symbole: '♍︎', debut: '23 août', fin: '22 sept.', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/vierge' },
+      { nom: 'Balance', symbole: '♎︎', debut: '23 sept.', fin: '22 oct.', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/balance' },
+      { nom: 'Scorpion', symbole: '♏︎', debut: '23 oct.', fin: '21 nov.', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/scorpion' },
+      { nom: 'Sagittaire', symbole: '♐︎', debut: '22 nov.', fin: '21 déc.', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/sagittaire' },
+      { nom: 'Capricorne', symbole: '♑︎', debut: '22 déc.', fin: '19 janv.', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/capricorne' },
+      { nom: 'Verseau', symbole: '♒︎', debut: '20 janv.', fin: '18 févr.', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/verseau' },
+      { nom: 'Poissons', symbole: '♓︎', debut: '19 févr.', fin: '20 mars', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/poissons' },
     ],
   },
 };

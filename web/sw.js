@@ -1,6 +1,6 @@
 // Service worker : met en cache la coque de l'application pour un affichage hors connexion.
 // Supabase et les autres domaines ne passent jamais par le cache.
-const VERSION = 'espace-cse-v1-22';
+const VERSION = 'espace-cse-v1-23';
 const FICHIERS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const FICHIERS = [
   './app.js',
   './config.js',
   './force-ouvriere.json',
+  './logo-cerp.png',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',

@@ -9,6 +9,9 @@
   --vert: #067647;
   --vert-clair: #e7f6ee;
   --ambre: #fef0c7;
+  --logo-marine: #0a2244; /* logo : bleu marine du mot CERP */
+  --logo-vert: #59b35c; /* logo : vert de la croix, pour « CSE » sur fond blanc */
+  --logo-vert-clair: #a1cd6c; /* logo : vert clair de l’arc */
 }
 
 * { box-sizing: border-box; }
@@ -24,15 +27,18 @@ h1, h2 { line-height: 1.25; }
 
 #app { max-width: 620px; min-height: 100vh; margin: 0 auto; padding-bottom: 88px; }
 
-/* En-tête */
+/* En-tête : fond blanc, « Espace CSE » centré (CSE en vert du logo), logo de la société dessous, actions dans les coins */
 .entete {
   position: sticky; top: 0; z-index: 5;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: calc(env(safe-area-inset-top) + 14px) 16px 14px;
-  background: var(--bleu); color: #fff;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: calc(env(safe-area-inset-top) + 16px) 16px 14px;
+  background: var(--blanc); color: var(--logo-marine);
+  border-bottom: 4px solid var(--logo-vert-clair);
 }
-.entete h1 { margin: 0; font-size: 19px; }
-.entete small { font-size: 14px; opacity: .85; }
+.entete h1 { margin: 0; font-size: 18px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; padding-left: .12em; }
+.entete h1 .cse { color: var(--logo-vert); }
+.entete small { font-size: 14px; color: var(--gris); }
+.entete-logo { display: block; height: 72px; width: auto; margin-top: 12px; }
 
 .contenu { padding: 16px; }
 
@@ -183,21 +189,24 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .affiche p { margin: 0; }
 .affiche .adresse { font-size: 13px; color: var(--gris); word-break: break-all; }
 .entreprise { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .02em; }
-.entete .entreprise { font-size: 13px; font-weight: 500; opacity: .85; }
 
 .qr-personnes { width: min(60vw, 220px); margin: 0 auto 12px; }
 .qr-personnes svg { display: block; width: 100%; height: auto; }
 .adresse { font-size: 13px; color: var(--gris); word-break: break-all; text-align: center; }
 
-/* Questions : enveloppe de l’en-tête (personnes désignées), réponses reçues */
-.entete-actions { display: flex; align-items: center; gap: 8px; }
+/* Questions : enveloppe de l’en-tête (personnes désignées), réponses reçues ; actions dans les coins de l’en-tête */
+.entete-actions {
+  position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 10px; right: 12px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.entete-gauche { display: flex; gap: 6px; }
 .enveloppe {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 46px; height: 46px; padding: 0; border: 0; border-radius: 12px;
-  background: rgba(255, 255, 255, .14); color: #fff; cursor: pointer;
+  background: var(--bleu-clair); color: var(--bleu); cursor: pointer;
 }
 .enveloppe svg { display: block; }
-.enveloppe[aria-pressed="true"] { background: #fff; color: var(--bleu); }
+.enveloppe[aria-pressed="true"] { background: var(--bleu); color: #fff; }
 .enveloppe .compteur {
   position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px;
   border-radius: 999px; background: #fff; color: var(--rouge);
@@ -352,11 +361,20 @@ details[open] > summary::after { transform: rotate(-135deg); }
 }
 .bornes { display: flex; justify-content: space-between; margin-top: 3px; font-size: 12px; color: var(--gris); }
 .horoscope .illustration { display: block; width: 100%; height: auto; border-radius: 10px; margin-bottom: 10px; }
-.signes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 12px; }
+.ciel-lien:hover circle { fill: rgba(255, 255, 255, .3); }
+.ciel-signe, .medaillon { font-family: "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif; }
+.ciel-nom { font-family: system-ui, sans-serif; }
+.grille-signes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0 14px; }
 .signe {
-  display: block; text-align: center; padding: 8px 4px; border-radius: 8px;
-  background: var(--bleu-clair); color: var(--bleu); font-size: 14px; font-weight: 600; text-decoration: none;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px;
+  border: 1px solid #e5e8ee; border-radius: 12px; background: var(--blanc); color: #1c2430; text-decoration: none;
 }
+.medaillon {
+  display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-bottom: 4px;
+  border-radius: 50%; background: linear-gradient(160deg, #1f3a5f, #4a3f8c); color: var(--blanc); font-size: 28px; line-height: 1;
+}
+.signe .nom { font-weight: 700; font-size: 15px; }
+.signe .dates { font-size: 12px; color: var(--gris); line-height: 1.35; text-align: center; }
 
 @media print {
   .no-print { display: none !important; }

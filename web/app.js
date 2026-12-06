@@ -719,15 +719,13 @@ async function rendre() {
   app.innerHTML = `
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
-      <div>
-        <p class="entreprise">${esc(CONFIG.entreprise)}</p>
-        <h1>${esc(CONFIG.nomAppli)}</h1>
-        <small>${esc(etat.membre.prenom)} ${esc(etat.membre.nom)} · ${esc(ROLES[etat.membre.role] ?? '')}</small>
-      </div>
       <div class="entete-actions">
-        <div id="zone-enveloppes">${enveloppes(avis)}</div>
+        <div class="entete-gauche"><div id="zone-enveloppes">${enveloppes(avis)}</div></div>
         <button class="btn petit secondaire" data-action="deconnexion">Quitter</button>
       </div>
+      <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
+      <small>${esc(etat.membre.prenom)} ${esc(etat.membre.nom)} · ${esc(ROLES[etat.membre.role] ?? '')}</small>
+      <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo ${esc(CONFIG.entreprise)}" width="236" height="192">
     </header>
     <main class="contenu" id="contenu"></main>
     <nav class="onglets no-print"><div id="zone-onglets">${navigation(avis)}</div></nav>`;
@@ -1236,34 +1234,38 @@ function dessinerMeteo() {
   zone.innerHTML = `${SPRITE_METEO}<ul class="meteo-liste">${donnees.villes.map(ligne).join('')}</ul>`;
 }
 
-// Illustration du ciel de nuit, pour la carte de l'horoscope (dessinée, sans photo).
-const ILLUSTRATION_CIEL = `
-<svg class="illustration" viewBox="0 0 330 150" role="img" aria-label="Illustration : ciel de nuit">
-  <defs>
-    <linearGradient id="ciel-nuit" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1f3a5f"/>
-      <stop offset="1" stop-color="#4a3f8c"/>
-    </linearGradient>
-    <mask id="croissant"><rect width="330" height="150" fill="#fff"/><circle cx="272" cy="34" r="20" fill="#000"/></mask>
-  </defs>
-  <rect width="330" height="150" rx="10" fill="url(#ciel-nuit)"/>
-  <g fill="#fff">
-    <circle cx="30" cy="28" r="1.4" opacity=".9"/><circle cx="72" cy="18" r="1" opacity=".7"/>
-    <circle cx="118" cy="40" r="1.6" opacity=".9"/><circle cx="160" cy="16" r="1.1" opacity=".8"/>
-    <circle cx="201" cy="58" r="1" opacity=".6"/><circle cx="48" cy="92" r="1.2" opacity=".7"/>
-    <circle cx="140" cy="122" r="1" opacity=".6"/><circle cx="300" cy="120" r="1.3" opacity=".8"/>
-    <circle cx="232" cy="118" r="1" opacity=".7"/><circle cx="16" cy="130" r="1" opacity=".6"/>
-    <circle cx="210" cy="136" r="1.2" opacity=".6"/>
-  </g>
-  <circle cx="90" cy="92" r="46" fill="none" stroke="#fff" stroke-opacity=".22" stroke-dasharray="2 4"/>
-  <g fill="#fff" fill-opacity=".6">
-    <circle cx="90" cy="46" r="2.2"/><circle cx="113" cy="52" r="2.2"/><circle cx="130" cy="69" r="2.2"/>
-    <circle cx="136" cy="92" r="2.2"/><circle cx="130" cy="115" r="2.2"/><circle cx="113" cy="132" r="2.2"/>
-    <circle cx="90" cy="138" r="2.2"/><circle cx="67" cy="132" r="2.2"/><circle cx="50" cy="115" r="2.2"/>
-    <circle cx="44" cy="92" r="2.2"/><circle cx="50" cy="69" r="2.2"/><circle cx="67" cy="52" r="2.2"/>
-  </g>
-  <circle cx="262" cy="40" r="24" fill="#f7eccf" mask="url(#croissant)"/>
-</svg>`;
+// Le ciel du zodiaque, pour la carte de l'horoscope : les douze signes sur un cercle, dessinés en SVG (sans photo).
+// Chaque signe ouvre sa page du jour sur horoscope.fr. Noms, symboles, dates et liens viennent de la liste des signes dans config.js.
+function cielDuZodiaque(signes) {
+  const CX = 165, CY = 100, R = 60, RN = 86; // centre du cercle, rayon des médaillons, rayon des noms
+  const ETOILES = [[22, 30], [48, 52], [30, 92], [20, 128], [40, 160], [62, 184], [286, 24], [314, 46], [300, 78], [318, 124], [304, 156], [282, 184], [262, 196], [100, 10], [220, 190]];
+  const etoiles = ETOILES.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 === 0 ? 1.5 : 1}" fill="#fff" fill-opacity="${i % 2 ? 0.6 : 0.9}"/>`).join('');
+  const medaillons = signes.map((s, k) => {
+    const angle = (-90 + 30 * k) * Math.PI / 180; // le premier signe en haut, puis dans le sens des aiguilles
+    const c = Math.cos(angle), sinus = Math.sin(angle);
+    const mx = (CX + R * c).toFixed(1), my = (CY + R * sinus).toFixed(1);
+    const lx = (CX + RN * c).toFixed(1), ly = (CY + RN * sinus + 4).toFixed(1);
+    const ancrage = Math.abs(c) < 0.2 ? 'middle' : (c > 0 ? 'start' : 'end');
+    return `<a class="ciel-lien" href="${esc(s.lien)}" target="_blank" rel="noopener noreferrer">
+        <title>${esc(s.nom)} : du ${esc(s.debut)} au ${esc(s.fin)}</title>
+        <circle cx="${mx}" cy="${my}" r="11" fill="rgba(255,255,255,.14)" stroke="#fff" stroke-opacity=".55"/>
+        <text class="ciel-signe" x="${mx}" y="${(CY + R * sinus + 4.6).toFixed(1)}" text-anchor="middle" font-size="13" fill="#fff">${s.symbole}</text>
+        <text class="ciel-nom" x="${lx}" y="${ly}" text-anchor="${ancrage}" font-size="11" fill="#fff">${esc(s.nom)}</text>
+      </a>`;
+  }).join('');
+  return `
+  <svg class="illustration" viewBox="0 0 330 200" role="group" aria-label="Ciel du zodiaque : les douze signes">
+    <defs>
+      <linearGradient id="ciel-degrade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f3a5f"/><stop offset="1" stop-color="#4a3f8c"/></linearGradient>
+      <mask id="ciel-lune"><rect width="330" height="200" fill="#fff"/><circle cx="173" cy="93" r="15" fill="#000"/></mask>
+    </defs>
+    <rect width="330" height="200" rx="10" fill="url(#ciel-degrade)"/>
+    ${etoiles}
+    <circle cx="${CX}" cy="${CY}" r="${R}" fill="none" stroke="#fff" stroke-opacity=".25" stroke-dasharray="2 4"/>
+    <circle cx="${CX}" cy="${CY}" r="17" fill="#f7eccf" mask="url(#ciel-lune)"/>
+    ${medaillons}
+  </svg>`;
+}
 
 // Onglet « Info / météo » : à la une (titres d'un flux d'information), météo de la région, horoscope (liens vers le site).
 function blocInfosDuJour() {
@@ -1281,10 +1283,15 @@ function blocInfosDuJour() {
     <p class="meta">Données : <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Un clic sur une ville ouvre sa page Météo-France.</p>
   </section>
   <section class="carte horoscope" aria-labelledby="titre-horoscope">
-    ${ILLUSTRATION_CIEL}
+    ${cielDuZodiaque(horoscope.signes)}
     <h2 id="titre-horoscope">Horoscope du jour</h2>
     <p class="meta">Chaque signe est publié par ${esc(horoscope.libelle)}, un site extérieur qui s’ouvre dans un nouvel onglet.</p>
-    <div class="signes">${horoscope.signes.map((s) => `<a class="signe" href="${esc(s.lien)}" target="_blank" rel="noopener noreferrer">${esc(s.nom)}</a>`).join('')}</div>
+    <div class="grille-signes">${horoscope.signes.map((s) => `
+      <a class="signe" href="${esc(s.lien)}" target="_blank" rel="noopener noreferrer">
+        <span class="medaillon" aria-hidden="true">${s.symbole}</span>
+        <span class="nom">${esc(s.nom)}</span>
+        <span class="dates">du ${esc(s.debut)}<br>au ${esc(s.fin)}</span>
+      </a>`).join('')}</div>
     <a class="btn" href="${esc(horoscope.lien)}" target="_blank" rel="noopener noreferrer">Tous les horoscopes du jour</a>
   </section>`;
 }

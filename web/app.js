@@ -5,6 +5,7 @@ import { CONFIG } from './config.js';
 // et Supabase (réel). Le reste de l'application ne change pas.
 
 const ROLES = { salarie: 'Salarié', editeur: 'Élu éditeur', admin: 'Administrateur' };
+const SUJETS = { droit_travail: 'Droit du travail', fiche_paie: 'Fiche de paie', autre: 'Autre sujet' };
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const app = document.getElementById('app');
 const etat = {
@@ -55,7 +56,7 @@ async function compresserImage(fichier, max = 1200) {
 }
 
 // ---------- source 1 : démonstration (données fictives) ----------
-const CLE_DEMO = 'espace-cse-demo-v1';
+const CLE_DEMO = 'espace-cse-demo-v2';
 
 const visuel = (titre, sous, couleur) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">`
@@ -74,6 +75,14 @@ function semerDemo() {
       { id: 'demo-admin', identifiant: 'ADM001', code: 'DEMO2026', nom: 'Démo', prenom: 'Administrateur', role: 'admin', actif: true, doit_changer_code: false },
       { id: 'demo-editeur', identifiant: 'ED0001', code: 'DEMO2026', nom: 'Démo', prenom: 'Élu éditeur', role: 'editeur', actif: true, doit_changer_code: false },
       { id: 'demo-salarie', identifiant: 'SAL001', code: 'DEMO2026', nom: 'Démo', prenom: 'Salarié', role: 'salarie', actif: true, doit_changer_code: true },
+    ],
+    destinataires: ['demo-admin'],
+    demandes: [
+      {
+        id: 'q1', membre_id: 'demo-salarie', auteur: 'Salarié Démo', sujet: 'fiche_paie',
+        question: 'Exemple de question : je souhaite un point sur ma fiche de paie de novembre.',
+        disponibilites: 'Plutôt en fin de journée', traitee: false, cree_le: '2026-12-05T08:30:00.000Z',
+      },
     ],
     actualites: [
       { id: 'a1', titre: 'Soirée de fin d’année', texte: 'Texte d’exemple : le programme, le lieu et les modalités apparaîtront ici.', lieu: 'Lieu à préciser', date_evenement: '2026-12-18T19:00:00', media_path: '', publie: true, cree_le: '2026-12-01T09:00:00.000Z' },
@@ -123,6 +132,16 @@ function apiDemo() {
   const exigerAdmin = (d) => {
     const m = exiger(d);
     if (m.role !== 'admin') throw new Error('Réservé aux administrateurs.');
+    return m;
+  };
+  // Désignation pour recevoir les questions : même règle que dans la base (table destinataires_demandes).
+  const designe = (d) => {
+    const m = moi(d);
+    return Boolean(m && m.actif && d.destinataires.includes(m.id));
+  };
+  const exigerDestinataire = (d) => {
+    const m = exiger(d);
+    if (!d.destinataires.includes(m.id)) throw new Error('Réservé aux personnes désignées pour recevoir les questions.');
     return m;
   };
   const enFichier = (fichier) => new Promise((ok, ko) => {
@@ -193,7 +212,7 @@ function apiDemo() {
       const d = lireDemo();
       exigerAdmin(d);
       return d.membres
-        .map(publique)
+        .map((m) => ({ ...publique(m), destinataire: d.destinataires.includes(m.id) }))
         .sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.prenom.localeCompare(b.prenom, 'fr'));
     },
     async creerMembres(personnes) {
@@ -242,6 +261,51 @@ function apiDemo() {
       exigerAdmin(d);
       if (id === d.session) throw new Error('Vous ne pouvez pas vous supprimer.');
       d.membres = d.membres.filter((m) => m.id !== id);
+      d.destinataires = d.destinataires.filter((x) => x !== id);
+      d.demandes = d.demandes.filter((q) => q.membre_id !== id);
+      ecrireDemo(d);
+    },
+    async estDestinataire() {
+      return designe(lireDemo());
+    },
+    async demandes() {
+      const d = lireDemo();
+      if (!designe(d)) return [];
+      return [...d.demandes].sort((a, b) => b.cree_le.localeCompare(a.cree_le));
+    },
+    async envoyerDemande(demande) {
+      const d = lireDemo();
+      const m = exiger(d);
+      d.demandes.push({
+        ...demande,
+        id: aleatoire(20).toLowerCase(),
+        membre_id: m.id,
+        auteur: `${m.prenom} ${m.nom}`,
+        traitee: false,
+        cree_le: new Date().toISOString(),
+      });
+      ecrireDemo(d);
+    },
+    async changerTraitee(id, traitee) {
+      const d = lireDemo();
+      exigerDestinataire(d);
+      const q = d.demandes.find((x) => x.id === id);
+      if (!q) throw new Error('Question introuvable.');
+      q.traitee = traitee;
+      ecrireDemo(d);
+    },
+    async supprimerDemande(id) {
+      const d = lireDemo();
+      exigerDestinataire(d);
+      d.demandes = d.demandes.filter((x) => x.id !== id);
+      ecrireDemo(d);
+    },
+    async changerDestinataire(id, actif) {
+      const d = lireDemo();
+      exigerAdmin(d);
+      if (!trouver(d, id)) throw new Error('Personne introuvable.');
+      d.destinataires = d.destinataires.filter((x) => x !== id);
+      if (actif) d.destinataires.push(id);
       ecrireDemo(d);
     },
   };
@@ -323,9 +387,42 @@ function apiSupabase(sb) {
     },
 
     async membres() {
-      const { data, error } = await sb.from('membres').select('*').order('nom');
+      const [{ data, error }, { data: designes, error: erreurDesignes }] = await Promise.all([
+        sb.from('membres').select('*').order('nom'),
+        sb.from('destinataires_demandes').select('membre_id'),
+      ]);
+      if (error) throw error;
+      if (erreurDesignes) throw erreurDesignes;
+      const ids = new Set(designes.map((x) => x.membre_id));
+      return data.map((m) => ({ ...m, destinataire: ids.has(m.id) }));
+    },
+    async estDestinataire() {
+      const { data, error } = await sb.rpc('est_destinataire');
+      if (error) throw error;
+      return data === true;
+    },
+    async demandes() {
+      const { data, error } = await sb.from('demandes').select('*').order('cree_le', { ascending: false });
       if (error) throw error;
       return data;
+    },
+    async envoyerDemande(demande) {
+      const { error } = await sb.from('demandes').insert(demande);
+      if (error) throw error;
+    },
+    async changerTraitee(id, traitee) {
+      const { error } = await sb.from('demandes').update({ traitee }).eq('id', id);
+      if (error) throw error;
+    },
+    async supprimerDemande(id) {
+      const { error } = await sb.from('demandes').delete().eq('id', id);
+      if (error) throw error;
+    },
+    async changerDestinataire(id, actif) {
+      const { error } = actif
+        ? await sb.from('destinataires_demandes').insert({ membre_id: id })
+        : await sb.from('destinataires_demandes').delete().eq('membre_id', id);
+      if (error) throw error;
     },
     creerMembres: (personnes) => fonction('creer', { personnes }),
     nouveauCode: (id) => fonction('reinitialiser', { membre_id: id }),
@@ -349,6 +446,7 @@ const VUES = {
   offres: () => vueOffres(),
   publier: () => vuePublier(),
   membres: () => vueMembres(),
+  questions: () => vueQuestions(),
 };
 
 async function rendre() {
@@ -372,7 +470,7 @@ async function rendre() {
 }
 
 function navigation() {
-  const liste = [['actus', 'Actualités'], ['offres', 'Offres']];
+  const liste = [['actus', 'Actualités'], ['offres', 'Offres'], ['questions', 'Questions']];
   if (estEditeur()) liste.push(['publier', 'Publier']);
   if (estAdmin()) liste.push(['membres', 'Personnes']);
   return liste
@@ -539,6 +637,55 @@ function ligne(table, x, libelle) {
   </div>`;
 }
 
+// ---------- questions du personnel ----------
+async function vueQuestions() {
+  const estDesigne = await etat.api.estDestinataire();
+  const recues = estDesigne ? await etat.api.demandes() : [];
+  return `
+    ${estDesigne ? blocDemandes(recues) : ''}
+    <section class="bloc">
+      <h2>Poser une question</h2>
+      <p class="meta">Votre question est lue seulement par les personnes désignées pour la recevoir.</p>
+      ${formQuestion()}
+    </section>`;
+}
+
+function blocDemandes(liste) {
+  const cartes = liste.map((q) => `
+    <article class="carte">
+      <div class="meta">${q.traitee ? 'Traitée' : '<span class="badge">Non traitée</span>'} · ${esc(dateHeure(q.cree_le))}</div>
+      <strong>De : ${esc(q.auteur)}</strong>
+      <div class="meta">${esc(SUJETS[q.sujet] ?? q.sujet)}</div>
+      <p>${paragraphe(q.question)}</p>
+      ${q.disponibilites ? `<p class="meta">Disponibilités : ${esc(q.disponibilites)}</p>` : ''}
+      <div class="actions marge">
+        <button class="btn petit secondaire" data-action="basculer-demande" data-id="${esc(q.id)}" data-val="${q.traitee ? '0' : '1'}">${q.traitee ? 'Rouvrir' : 'Marquer comme traitée'}</button>
+        <button class="btn petit danger" data-action="supprimer-demande" data-id="${esc(q.id)}">Supprimer</button>
+      </div>
+    </article>`).join('');
+  return `
+    <section class="bloc">
+      <h2>Questions reçues</h2>
+      ${cartes || '<p class="muet">Aucune question reçue pour le moment.</p>'}
+    </section>`;
+}
+
+function formQuestion() {
+  const sujets = Object.entries(SUJETS).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  return `
+  <form class="formulaire" data-form="question">
+    <label>Sujet <select name="sujet">${sujets}</select></label>
+    <label>Votre question ou votre demande
+      <textarea name="question" maxlength="2000" required></textarea>
+    </label>
+    <label>Vos disponibilités pour un échange (facultatif)
+      <input name="disponibilites" maxlength="300" placeholder="Exemple : mardi ou jeudi après-midi">
+    </label>
+    <button class="btn" type="submit">Envoyer</button>
+    <p class="message" role="alert"></p>
+  </form>`;
+}
+
 async function vueMembres() {
   if (etat.cartes) return vueCartes(etat.cartes);
   etat.membres = await etat.api.membres();
@@ -558,6 +705,7 @@ async function vueMembres() {
   </section>
   <section class="bloc">
     <h2>Personnes (${etat.membres.length})</h2>
+    <p class="meta">Cochez « Questions » pour désigner les personnes qui reçoivent les questions du personnel. Un administrateur ne lit ces questions que s’il est lui-même désigné. Les désignations se modifient à tout moment.</p>
     <label>Rechercher <input data-input="filtre" value="${esc(etat.filtre)}" placeholder="Nom, prénom ou identifiant"></label>
     <div class="tableau" id="liste-membres">${tableauMembres()}</div>
   </section>`;
@@ -572,7 +720,7 @@ function tableauMembres() {
     .join('');
   return `
   <table>
-    <thead><tr><th>Nom</th><th>Prénom</th><th>Identifiant</th><th>Rôle</th><th>Statut</th><th></th></tr></thead>
+    <thead><tr><th>Nom</th><th>Prénom</th><th>Identifiant</th><th>Rôle</th><th>Statut</th><th>Questions</th><th></th></tr></thead>
     <tbody>
       ${liste.map((m) => {
         const soi = m.id === etat.membre.id;
@@ -583,6 +731,7 @@ function tableauMembres() {
           <td><code>${esc(m.identifiant)}</code></td>
           <td><select data-change="role" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>${roles(m)}</select></td>
           <td>${m.actif ? 'Actif' : '<span class="badge">Désactivé</span>'}</td>
+          <td><input type="checkbox" data-change="destinataire" data-id="${esc(m.id)}" ${m.destinataire ? 'checked' : ''} aria-label="Reçoit les questions du personnel"></td>
           <td>
             <div class="actions">
               <button class="btn petit secondaire" data-action="nouveau-code" data-id="${esc(m.id)}">Nouveau code</button>
@@ -690,6 +839,18 @@ async function traiter(form) {
   if (type === 'actualite') return enregistrerContenu(fd, 'actualites');
   if (type === 'offre') return enregistrerContenu(fd, 'offres');
   if (type === 'creer-membres') return creerDepuisFormulaire(fd);
+  if (type === 'question') {
+    const question = texte(fd.get('question'));
+    const disponibilites = texte(fd.get('disponibilites'));
+    const sujet = String(fd.get('sujet') ?? '');
+    if (!question) throw new Error('Écrivez votre question ou votre demande.');
+    if ([...question].length > 2000) throw new Error('Votre question dépasse 2000 caractères.');
+    if ([...disponibilites].length > 300) throw new Error('Les disponibilités dépassent 300 caractères.');
+    if (!SUJETS[sujet]) throw new Error('Choisissez un sujet.');
+    await etat.api.envoyerDemande({ sujet, question, disponibilites });
+    flash('Votre question est envoyée. Les personnes désignées la liront.');
+    await afficherOnglet();
+  }
 }
 
 // ---------- événements ----------
@@ -775,6 +936,22 @@ document.addEventListener('click', async (ev) => {
         flash('Personne supprimée.');
         await afficherOnglet();
         break;
+      case 'basculer-demande':
+        await etat.api.changerTraitee(id, val === '1');
+        flash(val === '1' ? 'Question marquée comme traitée.' : 'Question rouverte.');
+        await afficherOnglet();
+        break;
+      case 'supprimer-demande':
+        // Même confirmation dans la page que pour les autres suppressions.
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer la suppression';
+          break;
+        }
+        await etat.api.supprimerDemande(id);
+        flash('Question supprimée.');
+        await afficherOnglet();
+        break;
       case 'imprimer':
         window.print();
         break;
@@ -791,10 +968,15 @@ document.addEventListener('click', async (ev) => {
 
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
-  if (el.dataset.change !== 'role') return;
+  if (el.dataset.change !== 'role' && el.dataset.change !== 'destinataire') return;
   try {
-    await etat.api.changerRole(el.dataset.id, el.value);
-    flash('Rôle mis à jour.');
+    if (el.dataset.change === 'role') {
+      await etat.api.changerRole(el.dataset.id, el.value);
+      flash('Rôle mis à jour.');
+    } else {
+      await etat.api.changerDestinataire(el.dataset.id, el.checked);
+      flash(el.checked ? 'Personne désignée pour recevoir les questions.' : 'Désignation retirée.');
+    }
   } catch (e) {
     flash(e.message, 'erreur');
   }

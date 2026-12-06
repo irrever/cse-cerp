@@ -8,9 +8,11 @@ Application installable sur le téléphone du personnel. Elle rassemble ce qui e
 
 | Rôle | Nombre | Peut |
 |---|---|---|
-| Salarié | environ 120 | consulter les actualités et les offres |
+| Salarié | environ 120 | consulter les actualités et les offres, envoyer une question |
 | Élu éditeur | une dizaine | publier, modifier, dépublier et supprimer actualités et offres |
 | Administrateur | 2 | gérer les personnes, leurs codes, leurs rôles et leur statut |
+
+Une personne désignée reçoit les questions du personnel. Un administrateur la désigne, quel que soit son rôle, et peut retirer la désignation à tout moment, par exemple après un vote du personnel.
 
 ## 3. Accès
 
@@ -31,10 +33,13 @@ Application installable sur le téléphone du personnel. Elle rassemble ce qui e
 - **Actualités et événements** : titre, texte, date et heure, lieu, image, publication ou brouillon. Ils remplacent les affichettes.
 - **Offres partenaires** : partenaire, titre, description, image, lien vers le site du CSE, date limite. Le détail reste sur le site.
 - Les brouillons ne sont visibles que des élus éditeurs.
+- **Questions du personnel** : sujet (droit du travail, fiche de paie, autre), question, disponibilités pour un échange (facultatif). Seules les personnes désignées les lisent, les marquent comme traitées et les suppriment. Un administrateur ne les lit que s’il est désigné lui-même. Le formulaire ne demande aucune appartenance syndicale.
 
 ## 6. Données traitées
 
-- Personnes : identifiant, nom, prénom, rôle, statut.
+- Personnes : identifiant, nom, prénom, rôle, statut, désignation pour recevoir les questions.
+- Questions : auteur, sujet, texte, disponibilités, état (traitée ou non), date. Elles sont supprimées avec la personne qui les a envoyées.
+- Durée de conservation des questions : proposition de six mois après traitement, pas encore automatisée.
 - Contenus publiés, avec leur auteur.
 - Hors périmètre : e-mail, téléphone, adresse, matricule, salaire, appartenance syndicale.
 - Aucune statistique de lecture nominative.
@@ -42,7 +47,7 @@ Application installable sur le téléphone du personnel. Elle rassemble ce qui e
 ## 7. Hors version 1
 
 - Demande de conseil en cas de litige.
-- Contact avec un représentant syndical (inscription volontaire, ouverte à toutes les organisations).
+- Enregistrement de l’appartenance syndicale, ou d’une inscription auprès d’un représentant : donnée sensible, hors version 1. Les questions passent par le menu « Questions », sans indication d’organisation.
 - Fiches sur le droit du travail (à décider : version 1 ou version 2).
 - Notifications push.
 - Validation à deux pour publier (possible en version 2).
@@ -61,3 +66,5 @@ Application installable sur le téléphone du personnel. Elle rassemble ce qui e
 - Hébergement de la version en ligne.
 - Comptes Supabase et domaine, au nom du CSE.
 - Charte de publication, rédigée par le CSE.
+- Liste des personnes désignées pour recevoir les questions : faut-il l’afficher aux salariés, pour la transparence ?
+- Sujets des questions : à valider.

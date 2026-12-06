@@ -17,7 +17,7 @@ Ouvrir http://localhost:8080. Les identifiants de démonstration figurent sur l'
 ## Mise en service
 
 1. Créer un projet Supabase (région Europe). Renseigner `web/config.js` avec l'URL du projet et la clé « anon public ».
-2. Dans l'éditeur SQL du projet, exécuter `supabase/migrations/0001_init.sql`.
+2. Dans l'éditeur SQL du projet, exécuter `supabase/migrations/0001_init.sql`, puis `supabase/migrations/0002_questions.sql`.
 3. Créer le premier administrateur :
    - Authentication › Users › Add user : e-mail `adm001@cse.invalid`, mot de passe de 8 caractères minimum (majuscules et chiffres, sans tiret ni espace), cocher « Auto Confirm User ».
    - Copier l'UID du compte créé, puis exécuter dans l'éditeur SQL :
@@ -37,6 +37,7 @@ Ouvrir http://localhost:8080. Les identifiants de démonstration figurent sur l'
 
 5. Héberger le dossier `web/` en HTTPS. Un hébergement gratuit est possible sans rendre le dépôt public (Cloudflare Pages accepte les dépôts privés).
 6. Se connecter avec ADM001, ouvrir l'onglet « Personnes », coller la liste au format `NOM;Prénom` (100 personnes au maximum par envoi), puis imprimer les cartes.
+7. Dans « Personnes », cocher « Questions » pour chaque personne désignée pour recevoir les questions du personnel. Ces désignations se modifient à tout moment.
 
 Un code perdu se remplace par « Nouveau code » dans la liste. Les cartes ne sont plus réaffichées après impression.
 
@@ -50,5 +51,6 @@ Un code perdu se remplace par « Nouveau code » dans la liste. Les cartes ne so
 ## Points à connaître
 
 - Le domaine technique des comptes (`cse.invalid`) doit être identique dans `web/config.js` et dans la fonction `admin-membres`.
+- Les questions du personnel ne sont lues que par les personnes désignées. Un administrateur peut se désigner lui-même : à encadrer dans la charte du CSE.
 - Ne jamais committer de liste nominative. Le `.gitignore` exclut les fichiers `.csv`.
 - Les étapes de mise en service n'ont pas encore été exécutées contre un projet Supabase réel.

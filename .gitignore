@@ -4,3 +4,5 @@ sortie/
 .env
 node_modules/
 .DS_Store
+# Cache de la CLI Supabase, propre à chaque machine
+supabase/.temp/

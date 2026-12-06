@@ -1957,7 +1957,7 @@ const lienInscription = () => `${location.origin}${location.pathname}#inscriptio
 function vueAffiche() {
   const lien = lienInscription();
   return `
-  ${enteteEcran()}
+  ${enteteEcran(`${CONFIG.entreprise}, pour le personnel`)}
   <section class="affiche">
     <div class="actions no-print">
       <button class="btn" data-action="imprimer">Imprimer</button>

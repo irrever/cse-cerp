@@ -244,6 +244,37 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .carte .piece img { display: block; width: auto; max-width: 100%; max-height: 320px; margin: 0; }
 .formulaire input[type="file"] { padding: 10px; background: var(--blanc); }
 
+/* Disponibilités pour un échange : un petit calendrier, une heure par jour, huit jours au plus */
+.dispo { margin: 0; min-width: 0; padding: 12px; border: 1px solid #c3ccd8; border-radius: 12px; background: var(--blanc); }
+.dispo legend { padding: 0 4px; font-size: 15px; font-weight: 600; }
+.dispo-zone { display: grid; gap: 12px; min-width: 0; }
+.dispo-zone > .meta { margin: 0; }
+.dispo select { min-height: 44px; }
+.cal { display: grid; gap: 8px; max-width: 360px; }
+.cal-entete { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; }
+.cal-entete p { margin: 0; text-align: center; font-weight: 700; color: var(--bleu); }
+.cal-nav {
+  min-height: 44px; border: 0; border-radius: 10px; background: var(--bleu-clair); color: var(--bleu);
+  font: inherit; font-size: 22px; font-weight: 700; cursor: pointer;
+}
+.cal-nav:disabled { opacity: .35; cursor: default; }
+.cal-grille { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-titre { padding-bottom: 2px; text-align: center; font-size: 12px; color: var(--gris); }
+.cal-jour {
+  min-height: 40px; padding: 0; border: 1px solid #d9dee6; border-radius: 8px; background: var(--blanc);
+  color: var(--bleu); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.cal-jour.aujourdhui { box-shadow: inset 0 0 0 2px var(--bleu); }
+.cal-jour[aria-pressed="true"] { background: var(--bleu); border-color: var(--bleu); color: #fff; }
+.cal-jour:disabled { border-color: transparent; background: transparent; color: #aab1bd; font-weight: 400; cursor: default; }
+.dispo-liste { display: grid; gap: 8px; min-width: 0; }
+.dispo-liste ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dispo-liste li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; background: var(--fond);
+}
+.dispo-liste .dispo-jour { flex: 1 1 100%; font-weight: 600; }
+.dispo-liste select { width: auto; }
+
 @media print {
   .no-print { display: none !important; }
   html, body { background: #fff; }

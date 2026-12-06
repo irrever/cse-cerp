@@ -20,6 +20,7 @@ const etat = {
   affiche: false, edition: null, flash: null, cache: {}, membres: [],
   ouvertes: new Set(), // lignes et blocs repliés dans « Personnes », gardés entre deux affichages
   vuAvant: { reponses: null, questions: null }, // visite précédente de « Mes questions » et de la boîte : ce qui est arrivé depuis est « Nouvelle »
+  dispo: null, // choix du petit calendrier des disponibilités, dans le formulaire de question (voir dispoEtat)
 };
 
 // ---------- utilitaires ----------
@@ -1090,7 +1091,7 @@ function carteRecue(q, url) {
           ${q.traitee ? '<span class="pastille-ok">Traitée</span>' : '<span class="badge">Non traitée</span>'}${nouvelle ? '<span class="nouveau">Nouvelle</span>' : ''}</p>
         <p class="texte">${paragraphe(q.question)}</p>
         ${blocPiece(q, url)}
-        ${q.disponibilites ? `<p class="meta">Disponibilités : ${esc(q.disponibilites)}</p>` : ''}
+        ${q.disponibilites ? `<p class="meta">Disponibilités :<br>${paragraphe(q.disponibilites)}</p>` : ''}
       </div>
       ${suite}
       <div class="actions question-actions">
@@ -1120,9 +1121,10 @@ function formQuestion() {
     <label>Votre question ou votre demande
       <textarea name="question" maxlength="2000" required></textarea>
     </label>
-    <label>Vos disponibilités pour un échange (facultatif)
-      <input name="disponibilites" maxlength="300" placeholder="Exemple : mardi ou jeudi après-midi">
-    </label>
+    <fieldset class="dispo">
+      <legend>Vos disponibilités pour un échange (facultatif)</legend>
+      <div id="zone-dispo" class="dispo-zone">${dispoHtml()}</div>
+    </fieldset>
     <label>Photo ou PDF (facultatif, 5 Mo au maximum)
       <input name="piece" type="file" accept="image/*,application/pdf">
     </label>
@@ -1131,6 +1133,103 @@ function formQuestion() {
     <p class="message" role="alert"></p>
   </form>`;
 }
+
+// ---------- disponibilités : un petit calendrier, une heure par jour ----------
+// Le texte envoyé tient dans les 300 caractères de la base (0002) : huit jours au plus, une ligne par jour.
+const DISPO_MAX = 8;
+const DISPO_HEURE_DEFAUT = '09:00';
+const JOURS_SEMAINE = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MOIS_ANNEE = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+// Heures proposées : de 8 h 00 à 18 h 30, toutes les demi-heures.
+const HEURES_DISPO = Array.from({ length: 22 }, (_, i) => {
+  const minutes = 8 * 60 + i * 30;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${minutes % 60 ? '30' : '00'}`;
+});
+const libelleHeure = (hhmm) => {
+  const [heure, minute] = hhmm.split(':');
+  return `${Number(heure)} h ${minute}`;
+};
+// Dates au format « AAAA-MM-JJ », calculées en heure locale : pas de décalage d’un jour selon le fuseau. Mois de 1 à 12.
+const dateIso = (annee, mois, jour) => `${annee}-${String(mois).padStart(2, '0')}-${String(jour).padStart(2, '0')}`;
+const aujourdhuiIso = () => {
+  const d = new Date();
+  return dateIso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+};
+const libelleJour = (iso) => {
+  const [annee, mois, jour] = iso.split('-').map(Number);
+  return `${JOURS_SEMAINE[new Date(annee, mois - 1, jour).getDay()]} ${jour} ${MOIS_ANNEE[mois - 1]} ${annee}`;
+};
+const capitale = (mot) => mot.charAt(0).toUpperCase() + mot.slice(1);
+// Le choix en cours, gardé jusqu’à l’envoi de la question : les jours touchés et l’heure proposée pour les prochains.
+function dispoEtat() {
+  if (!etat.dispo) etat.dispo = { mois: aujourdhuiIso().slice(0, 7), heure: DISPO_HEURE_DEFAUT, creneaux: [] };
+  return etat.dispo;
+}
+const creneauxTries = () => [...dispoEtat().creneaux].sort((a, b) => (a.jour < b.jour ? -1 : 1));
+const optionsHeures = (choisie) => HEURES_DISPO
+  .map((h) => `<option value="${h}"${h === choisie ? ' selected' : ''}>${libelleHeure(h)}</option>`).join('');
+
+// Le petit calendrier et la liste des jours choisis.
+function dispoHtml() {
+  const e = dispoEtat();
+  const [annee, mois] = e.mois.split('-').map(Number);
+  const aujourdhui = aujourdhuiIso();
+  const choisis = new Set(e.creneaux.map((c) => c.jour));
+  const complet = e.creneaux.length >= DISPO_MAX;
+  const decalage = (new Date(annee, mois - 1, 1).getDay() + 6) % 7; // la semaine commence le lundi
+  const nombre = new Date(annee, mois, 0).getDate();
+  let cases = '<span class="cal-vide" aria-hidden="true"></span>'.repeat(decalage);
+  for (let jour = 1; jour <= nombre; jour++) {
+    const iso = dateIso(annee, mois, jour);
+    const choisi = choisis.has(iso);
+    const desactive = iso < aujourdhui || (complet && !choisi);
+    cases += `<button type="button" class="cal-jour${iso === aujourdhui ? ' aujourdhui' : ''}" data-action="dispo-jour" data-val="${iso}" aria-pressed="${choisi}" aria-label="${libelleJour(iso)}"${desactive ? ' disabled' : ''}>${jour}</button>`;
+  }
+  const creneaux = creneauxTries();
+  const n = creneaux.length;
+  return `
+    <p class="meta">Touchez les jours où vous êtes disponible. Chaque jour reçoit l’heure indiquée ci-dessous, que vous pouvez changer dans la liste.</p>
+    <div class="cal">
+      <div class="cal-entete">
+        <button type="button" class="cal-nav" data-action="dispo-mois" data-val="-1" aria-label="Mois précédent"${e.mois <= aujourdhui.slice(0, 7) ? ' disabled' : ''}>‹</button>
+        <p aria-live="polite">${capitale(MOIS_ANNEE[mois - 1])} ${annee}</p>
+        <button type="button" class="cal-nav" data-action="dispo-mois" data-val="1" aria-label="Mois suivant">›</button>
+      </div>
+      <div class="cal-grille">
+        ${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l) => `<span class="cal-titre" aria-hidden="true">${l}</span>`).join('')}
+        ${cases}
+      </div>
+    </div>
+    <label>Heure pour les jours que vous touchez
+      <select data-dispo="heure-defaut">${optionsHeures(e.heure)}</select>
+    </label>
+    <div class="dispo-liste">
+      ${n ? `
+        <p class="meta">Jours choisis : ${n} sur ${DISPO_MAX} possibles${complet ? '. Retirez-en un pour en choisir un autre.' : '.'}</p>
+        <ul>
+          ${creneaux.map((c) => `
+          <li>
+            <span class="dispo-jour">${libelleJour(c.jour)}</span>
+            <select data-dispo="heure" data-id="${c.jour}" aria-label="Heure du ${libelleJour(c.jour)}">${optionsHeures(c.heure)}</select>
+            <button type="button" class="btn petit secondaire" data-action="dispo-retirer" data-id="${c.jour}">Retirer</button>
+          </li>`).join('')}
+        </ul>`
+        : '<p class="meta">Aucun jour choisi pour l’instant.</p>'}
+    </div>`;
+}
+
+// Redessine seulement le calendrier : le texte de la question reste en place. « cible » : le bouton à remettre au point, pour le clavier.
+function redessinerDispo(cible) {
+  const zone = document.getElementById('zone-dispo');
+  if (!zone) return;
+  zone.innerHTML = dispoHtml();
+  if (cible) zone.querySelector(cible)?.focus();
+}
+
+// Le texte envoyé : une ligne par jour, par exemple « mardi 15 décembre 2026 à 14 h 00 ».
+const texteDisponibilites = () => creneauxTries()
+  .map((c) => `${libelleJour(c.jour)} à ${libelleHeure(c.heure)}`)
+  .join('\n');
 
 // ---------- personnes (administrateurs) ----------
 async function vueMembres() {
@@ -1379,14 +1478,17 @@ async function traiter(form) {
   }
   if (type === 'question') {
     const question = texte(fd.get('question'));
-    const disponibilites = texte(fd.get('disponibilites'));
+    const disponibilites = texteDisponibilites();
     const sujet = String(fd.get('sujet') ?? '');
     if (!question) throw new Error('Écrivez votre question ou votre demande.');
     if ([...question].length > 2000) throw new Error('Votre question dépasse 2000 caractères.');
     if ([...disponibilites].length > 300) throw new Error('Les disponibilités dépassent 300 caractères.');
     if (!SUJETS[sujet]) throw new Error('Choisissez un sujet.');
+    // Un jour choisi avant minuit, resté dans la liste : on demande de le retirer plutôt que d’envoyer une date passée.
+    if (dispoEtat().creneaux.some((c) => c.jour < aujourdhuiIso())) throw new Error('Un des jours choisis est passé : retirez-le de la liste.');
     const piece = await preparerPiece(fd.get('piece'));
     await etat.api.envoyerDemande({ sujet, question, disponibilites }, piece);
+    etat.dispo = null; // le calendrier repart vide pour la question suivante
     flash('Votre question est envoyée. Les personnes désignées la liront.');
     await afficherOnglet();
   }
@@ -1428,7 +1530,7 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
-        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set(), vuAvant: { reponses: null, questions: null } });
+        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set(), vuAvant: { reponses: null, questions: null }, dispo: null });
         dernierAvis = '';
         await rendre();
         break;
@@ -1520,6 +1622,28 @@ document.addEventListener('click', async (ev) => {
         flash('Personne supprimée.');
         await afficherOnglet();
         break;
+      case 'dispo-mois': {
+        // Le calendrier ne remonte pas avant le mois en cours.
+        const e = dispoEtat();
+        const [annee, mois] = e.mois.split('-').map(Number);
+        const suivant = new Date(annee, mois - 1 + Number(val), 1);
+        const nouveau = dateIso(suivant.getFullYear(), suivant.getMonth() + 1, 1).slice(0, 7);
+        if (nouveau >= aujourdhuiIso().slice(0, 7)) e.mois = nouveau;
+        redessinerDispo(`[data-action="dispo-mois"][data-val="${val}"]`);
+        break;
+      }
+      case 'dispo-jour': {
+        // Toucher un jour le choisit (avec l’heure proposée) ou le retire ; huit jours au plus.
+        const e = dispoEtat();
+        if (e.creneaux.some((c) => c.jour === val)) e.creneaux = e.creneaux.filter((c) => c.jour !== val);
+        else if (e.creneaux.length < DISPO_MAX) e.creneaux = [...e.creneaux, { jour: val, heure: e.heure }];
+        redessinerDispo(`[data-action="dispo-jour"][data-val="${val}"]`);
+        break;
+      }
+      case 'dispo-retirer':
+        dispoEtat().creneaux = dispoEtat().creneaux.filter((c) => c.jour !== id);
+        redessinerDispo(`[data-action="dispo-jour"][data-val="${id}"]`);
+        break;
       case 'basculer-demande':
         await etat.api.changerTraitee(id, val === '1');
         flash(val === '1' ? 'Question marquée comme traitée.' : 'Question rouverte.');
@@ -1558,6 +1682,17 @@ document.addEventListener('change', async (ev) => {
     flash(e.message, 'erreur');
   }
   await afficherOnglet();
+});
+
+// Heure du calendrier : l’heure proposée pour les prochains jours touchés, ou celle d’un jour déjà choisi.
+// Pas de redessin ici : la liste affiche déjà la valeur choisie, et le champ garde le focus.
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.dataset.dispo === 'heure-defaut') dispoEtat().heure = el.value;
+  if (el.dataset.dispo === 'heure') {
+    const c = dispoEtat().creneaux.find((x) => x.jour === el.dataset.id);
+    if (c) c.heure = el.value;
+  }
 });
 
 // Relit à l’écran les lignes et blocs ouverts : c’est la référence au moment de redessiner la liste.

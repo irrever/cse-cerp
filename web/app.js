@@ -1102,6 +1102,11 @@ async function chargerMeteo() {
 
 // Met les données à jour si elles datent d'une heure ou plus, puis les affiche. En cas d'échec, les dernières restent.
 async function actualiserMeteo() {
+  if (infosDExemple()) {
+    meteo = { quand: Date.now(), villes: exempleMeteo(), exemple: true };
+    dessinerMeteo();
+    return;
+  }
   if (!meteoEnCours) meteoEnCours = mettreAJourMeteo().finally(() => { meteoEnCours = null; });
   await meteoEnCours;
   dessinerMeteo();
@@ -1202,7 +1207,7 @@ function dessinerMeteo() {
   }
   const heure = new Date(donnees.quand).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const perimee = Date.now() - donnees.quand > METEO_DELAI;
-  if (maj) maj.textContent = perimee ? `Mise à jour impossible : dernières données à ${heure}` : `Mise à jour à ${heure}`;
+  if (maj) maj.textContent = donnees.exemple ? 'Données d’exemple, pour la démonstration' : perimee ? `Mise à jour impossible : dernières données à ${heure}` : `Mise à jour à ${heure}`;
   // Une seule échelle pour toutes les villes : les barres se comparent d'une ligne à l'autre.
   const valeurs = donnees.villes.flatMap((v) => [v.min, v.max, v.temperature]).filter((x) => x != null);
   const bas = valeurs.length ? Math.min(...valeurs) : 0;
@@ -1288,6 +1293,26 @@ function blocInfosDuJour() {
 // les derniers titres restent sur l'appareil, et en cas d'échec on ne réessaie pas avant 30 minutes.
 const ACTUS_DELAI = 60 * 60 * 1000;
 const CLE_ACTUS = 'espace-cse-actus-du-jour';
+// Démonstration : l'onglet Info / météo montre des données d'exemple, sans appel aux sites, pour qu'un aperçu qui ne
+// peut pas les joindre affiche tout de même ses visuels. Dans l'adresse, `?infos=reelles` rétablit les appels réels.
+const INFOS_REELLES = new URLSearchParams(location.search).get('infos') === 'reelles';
+const infosDExemple = () => etat.api?.mode === 'demo' && !INFOS_REELLES;
+// Données d'exemple : météo fictive pour les villes de config.js, titres fictifs avec des visuels générés.
+const MESURES_EXEMPLE = [
+  { t: 3.4, code: 3, min: 1.1, max: 6.2 }, { t: 4.1, code: 2, min: 1.0, max: 7.0 }, { t: 1.2, code: 61, min: -1.0, max: 4.0 },
+  { t: -1.0, code: 71, min: -3.0, max: 1.0 }, { t: 0.2, code: 45, min: -2.0, max: 3.0 }, { t: 5.1, code: 0, min: 2.0, max: 8.0 },
+  { t: -2.0, code: 0, min: -4.0, max: 2.0 },
+];
+const exempleMeteo = () => CONFIG.meteo.villes.map((v, i) => {
+  const m = MESURES_EXEMPLE[i % MESURES_EXEMPLE.length];
+  return { nom: v.nom, lien: v.lien, temperature: m.t, code: m.code, ciel: CIEL[m.code] ?? '', min: m.min, max: m.max };
+});
+const exempleActus = () => [['1', '#1f6fb2'], ['2', '#7a3e9d'], ['3', '#2e7d4f']].map(([n, couleur]) => ({
+  titre: `Titre d’exemple n° ${n}`,
+  resume: 'Texte d’exemple : le résumé du titre apparaît ici.',
+  lien: CONFIG.actualites.lien,
+  image: visuel(`Exemple ${n}`, 'À la une', couleur),
+}));
 let actus = null; // { quand, items: [{ titre, resume, lien, image }] }
 let actusEchecLe = 0;
 let actusEnCours = null; // la demande en cours : deux passages rapprochés sur l'onglet n'en lancent pas deux
@@ -1336,6 +1361,11 @@ async function mettreAJourActus() {
 }
 
 async function actualiserActus() {
+  if (infosDExemple()) {
+    actus = { quand: Date.now(), items: exempleActus(), exemple: true };
+    dessinerActus();
+    return;
+  }
   if (!actusEnCours) actusEnCours = mettreAJourActus().finally(() => { actusEnCours = null; });
   await actusEnCours;
   dessinerActus();
@@ -1364,7 +1394,7 @@ function dessinerActus() {
         </a>
       </li>`).join('')}
     </ul>
-    <p class="meta">${perimee ? `Mise à jour impossible : derniers titres reçus à ${heure}.` : `Titres mis à jour à ${heure}.`}</p>`;
+    <p class="meta">${donnees.exemple ? 'Données d’exemple, pour la démonstration.' : perimee ? `Mise à jour impossible : derniers titres reçus à ${heure}.` : `Titres mis à jour à ${heure}.`}</p>`;
   // Une photo qui ne charge pas disparaît ; le titre et le lien restent.
   zone.querySelectorAll('img.actus-image').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
 }

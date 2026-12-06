@@ -461,7 +461,10 @@ function apiDemo() {
     },
     async supprimerDemande(id) {
       const d = lireDemo();
-      exigerDestinataire(d);
+      const m = exiger(d);
+      const q = d.demandes.find((x) => x.id === id);
+      // Même règle que dans la base : l’auteur de la question, ou une personne désignée.
+      if (q && q.membre_id !== m.id && !designe(d)) throw new Error('Seule l’auteur de la question ou une personne désignée peut la supprimer.');
       d.demandes = d.demandes.filter((x) => x.id !== id);
       d.reponses = (d.reponses ?? []).filter((r) => r.demande_id !== id);
       ecrireDemo(d);
@@ -655,12 +658,15 @@ function apiSupabase(sb) {
       // La pièce part avant la question : la personne désignée peut encore la lire pour la retirer.
       const { data, error: erreurLecture } = await sb.from('demandes').select('piece_jointe').eq('id', id).maybeSingle();
       if (erreurLecture) throw erreurLecture;
-      if (data?.piece_jointe) {
+      if (!data) return; // déjà supprimée
+      if (data.piece_jointe) {
         const { error: erreurPiece } = await sb.storage.from('pieces-jointes').remove([data.piece_jointe]);
         if (erreurPiece) throw erreurPiece;
       }
-      const { error } = await sb.from('demandes').delete().eq('id', id);
+      // Sans la règle de suppression de l’auteur (migration 0007), la base n’efface rien et ne le dit pas : on vérifie la ligne effacée.
+      const { data: effacees, error } = await sb.from('demandes').delete().eq('id', id).select('id');
       if (error) throw error;
+      if (!effacees?.length) throw new Error('La question n’a pas pu être supprimée. Réessayez, ou prévenez un administrateur.');
     },
     async changerDestinataire(id, actif) {
       const { error } = actif
@@ -1016,8 +1022,22 @@ async function vueQuestions() {
     </section>
     <section class="bloc">
       <h2>Mes questions</h2>
-      ${mes.map((q, i) => carteMaQuestion(q, liens[i])).join('') || '<p class="muet">Vous n’avez pas encore posé de question.</p>'}
+      <div id="zone-mes-questions">${listeMesQuestions(mes, liens)}</div>
     </section>`;
+}
+
+// La liste de « Mes questions » : une carte par question, ou une phrase s’il n’y en a pas.
+const listeMesQuestions = (mes, liens) => mes.map((q, i) => carteMaQuestion(q, liens[i])).join('')
+  || '<p class="muet">Vous n’avez pas encore posé de question.</p>';
+
+// Après la suppression d’une question, seule la liste est redessinée : ce qui est tapé dans le formulaire reste en place.
+async function rafraichirMesQuestions(message) {
+  const zone = document.getElementById('zone-mes-questions');
+  if (!zone) return;
+  const mes = await etat.api.mesDemandes();
+  const liens = await Promise.all(mes.map(urlPieceDe));
+  zone.innerHTML = (message ? `<p class="succes">${esc(message)}</p>` : '') + listeMesQuestions(mes, liens);
+  await rafraichirAvis();
 }
 
 // Adresse temporaire d'une pièce jointe, pour l'afficher ou l'ouvrir. Vide si elle n'est pas disponible.
@@ -1051,6 +1071,10 @@ function carteMaQuestion(q, url) {
         ${blocPiece(q, url)}
       </div>
       ${suite}
+      <div class="actions question-actions">
+        ${q.reponse ? '<p class="meta">La réponse reçue part avec la question.</p>' : ''}
+        <button class="btn petit danger" data-action="supprimer-ma-question" data-id="${esc(q.id)}">Supprimer</button>
+      </div>
     </article>`;
 }
 
@@ -1643,6 +1667,16 @@ document.addEventListener('click', async (ev) => {
       case 'dispo-retirer':
         dispoEtat().creneaux = dispoEtat().creneaux.filter((c) => c.jour !== id);
         redessinerDispo(`[data-action="dispo-jour"][data-val="${id}"]`);
+        break;
+      case 'supprimer-ma-question':
+        // Même confirmation dans la page que pour les autres suppressions.
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer la suppression';
+          break;
+        }
+        await etat.api.supprimerDemande(id);
+        await rafraichirMesQuestions('Question supprimée.');
         break;
       case 'basculer-demande':
         await etat.api.changerTraitee(id, val === '1');

@@ -33,6 +33,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
    4. `supabase/migrations/0004_reponses.sql`
    5. `supabase/migrations/0005_pieces_jointes.sql`
    6. `supabase/migrations/0006_notifications.sql`
+   7. `supabase/migrations/0007_suppression_par_auteur.sql`
 4. Réglages d'authentification du projet :
    - longueur minimale du mot de passe : 6, car le code personnel en compte 6. Si le réglage est plus élevé, la création de compte échoue ;
    - inscriptions publiques désactivées : les comptes ne se créent que par la fonction `inscrire`.
@@ -77,6 +78,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 - Réponses : une personne désignée répond depuis l'enveloppe, en haut de l'écran. Sa réponse est envoyée à l'auteur de la question, et à lui seul. Une question ne reçoit qu'une réponse, qui ne peut plus être modifiée. Avis dans l'application : une enveloppe et un bandeau signalent à l'auteur une réponse reçue, et à la personne désignée une question nouvelle. Ils sont relevés toutes les 60 secondes et au retour sur l'application. Aucune notification sur le téléphone (hors version 1). Les dates de visite servant à ces avis ne sont lisibles que par la personne concernée. Si la personne qui a répondu est supprimée, sa réponse reste à l'auteur, avec son nom.
 - Pièces jointes : une photo ou un PDF par question, 5 Mo au maximum. Elles sont visibles de l'auteur et de toutes les personnes désignées, et ne sont pas supprimées automatiquement : elles partent avec leur question, ou avec la personne qui les a déposées. Sur un projet déjà en service, exécuter `0005_pieces_jointes.sql` après `0004`, puis redéployer `admin-membres` (`supabase functions deploy admin-membres`), qui retire désormais les pièces d'une personne supprimée.
 - Avis dans l'application : sur un projet déjà en service, exécuter `0006_notifications.sql` après `0005`. Aucun redéploiement de fonction n'est nécessaire.
+- Suppression par l'auteur : sur un projet déjà en service, exécuter `0007_suppression_par_auteur.sql` après `0006`. Aucun redéploiement de fonction n'est nécessaire. L'auteur peut supprimer une question à tout moment, répondue ou non ; sa réponse part avec elle, et son fichier joint est retiré.
 - Les administrateurs peuvent se désigner eux-mêmes pour recevoir les questions : à encadrer dans la charte du CSE.
 - Sur iPhone, l'application installée sur l'écran d'accueil n'a pas la connexion de Safari : après l'installation, la personne se reconnecte une fois, avec nom, prénom et code. À vérifier sur un appareil réel.
 - Ne jamais committer de liste nominative. Le `.gitignore` exclut les fichiers `.csv`.

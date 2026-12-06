@@ -233,6 +233,7 @@ details[open] > summary::after { transform: rotate(-135deg); }
 }
 .question-carte .reponse-formulaire { margin: 0; padding: 16px; border-top: 1px solid #d9dee6; }
 .question-carte .question-actions { margin: 0; padding: 12px 16px 16px; }
+.question-carte .question-actions .meta { margin: 0; }
 .nouveau {
   display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
   background: var(--rouge); color: #fff; font-size: 11px; font-weight: 700;

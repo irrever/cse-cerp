@@ -81,7 +81,7 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - Les clés d'administration restent côté serveur : aucune n'est présente dans le navigateur.
 - Pièces jointes aux questions : bucket privé `pieces-jointes`, 5 Mo, photos (JPEG, réduites à 2000 px) et PDF. Une adresse temporaire d'une heure ne donne accès qu'à l'auteur de la question et aux personnes désignées, et seulement pour une question à laquelle le fichier est joint. La suppression d'une question retire son fichier ; la suppression d'une personne (fonction `admin-membres`) retire tous ses fichiers.
 - Le QR code est généré dans le navigateur : aucun service externe ne reçoit les liens ni les noms.
-- Nom de la société (« Cerp Dijon ») et nom de l'application (« Espace CSE ») : réglés dans `web/config.js`, et le logo (`web/logo-cerp.png`) sont affichés dans l’en-tête : titre centré en capitales, « CSE » en vert du logo, logo dessous. Le même en-tête ouvre l’écran de connexion, avec la phrase d’aide sous le titre.
+- Nom de la société (« Cerp Dijon ») et nom de l'application (« Espace CSE ») : réglés dans `web/config.js`, et le logo (`web/logo-cerp.png`) sont affichés dans l’en-tête : titre centré en capitales, « CSE » en vert du logo, logo dessous. Le même en-tête ouvre l’écran de connexion (avec la phrase d’aide sous le titre), l’écran « Créer mon compte » et l’affiche imprimée.
 - Démonstration : mode autonome avec données fictives, pour valider le parcours avant la mise en service. Dans la démonstration, l'onglet Info / météo n'appelle aucun site : la météo est fictive, et les titres sont une copie figée du 6 décembre 2026, sans photo. L'adresse `?infos=reelles` rétablit les appels réels, pour les tests.
 
 ## 9. Points ouverts

@@ -1006,16 +1006,22 @@ async function afficherOnglet() {
   }
 }
 
+// En-tête des écrans sans navigation (connexion, inscription, affiche) : même bandeau que dans l’appli, sans rester collé en haut
+function enteteEcran(sousTitre = '') {
+  return `
+  <header class="entete entete-ecran">
+    <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
+    ${sousTitre ? `<small>${esc(sousTitre)}</small>` : ''}
+    <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo ${esc(CONFIG.entreprise)}" width="236" height="192">
+  </header>`;
+}
+
 function vueConnexion() {
   const aide = etat.api?.mode === 'demo'
     ? '<p class="meta">Démonstration : Démo Administrateur, Démo Élu éditeur ou Démo Salarié, code 123456. Léa Dupont figure sur la liste sans compte : elle peut le créer.</p>'
     : '';
   return `
-  <header class="entete entete-accueil">
-    <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
-    <small>Connectez-vous avec votre nom, votre prénom et votre code personnel.</small>
-    <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo ${esc(CONFIG.entreprise)}" width="236" height="192">
-  </header>
+  ${enteteEcran('Connectez-vous avec votre nom, votre prénom et votre code personnel.')}
   <section class="connexion sous-entete">
     <form class="formulaire" data-form="connexion">
       <label>Nom <input name="nom" autocomplete="family-name" autocapitalize="words" required></label>
@@ -1033,9 +1039,9 @@ function vueConnexion() {
 
 function vueInscription() {
   return `
-  <section class="connexion">
-    <p class="entreprise">${esc(CONFIG.entreprise)}</p>
-    <h1>Créer mon compte</h1>
+  ${enteteEcran()}
+  <section class="connexion sous-entete">
+    <h2>Créer mon compte</h2>
     <p class="muet">Indiquez votre nom et votre prénom, tels qu’ils figurent sur la liste du personnel. Puis choisissez votre code personnel à 6 chiffres : il vous servira à vous reconnecter. Ne le communiquez à personne.</p>
     <form class="formulaire" data-form="inscription">
       <label>Nom <input name="nom" autocomplete="family-name" autocapitalize="words" required></label>
@@ -1951,13 +1957,12 @@ const lienInscription = () => `${location.origin}${location.pathname}#inscriptio
 function vueAffiche() {
   const lien = lienInscription();
   return `
+  ${enteteEcran()}
   <section class="affiche">
     <div class="actions no-print">
       <button class="btn" data-action="imprimer">Imprimer</button>
       <button class="btn secondaire" data-action="fermer-affiche">Retour</button>
     </div>
-    <p class="entreprise">${esc(CONFIG.entreprise)}</p>
-    <h1>${esc(CONFIG.nomAppli)}</h1>
     <h2>Créez votre compte</h2>
     <div class="qr-affiche">${qrInscription(lien)}</div>
     <ol>

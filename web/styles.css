@@ -126,9 +126,9 @@ input[type="checkbox"] { width: 22px; height: 22px; padding: 0; }
   display: grid; align-content: center; gap: 16px;
   min-height: 100vh; max-width: 420px; margin: 0 auto; padding: 24px;
 }
-.connexion h1 { margin: 0; font-size: 28px; color: var(--bleu); }
-/* Écran de connexion : le même bandeau que dans l’appli, sans rester collé en haut (le clavier du téléphone ne doit pas le cacher) */
-.entete-accueil { position: static; }
+.connexion h2 { margin: 0; font-size: 28px; color: var(--bleu); }
+/* Écrans de connexion, d’inscription et affiche : même bandeau que dans l’appli, sans rester collé en haut (le clavier du téléphone ne doit pas le cacher) */
+.entete-ecran { position: static; }
 .connexion.sous-entete { min-height: 0; align-content: start; }
 
 /* Personnes : une ligne par personne, qui s’ouvre pour afficher ses actions */
@@ -183,7 +183,6 @@ details[open] > summary::after { transform: rotate(-135deg); }
   display: grid; justify-items: center; gap: 16px;
   padding: 24px 16px; text-align: center;
 }
-.affiche h1 { margin: 0; font-size: 26px; color: var(--bleu); }
 .affiche h2 { margin: 0; font-size: 24px; }
 .affiche .qr-affiche { width: min(78vw, 340px); }
 .affiche .qr-affiche svg { display: block; width: 100%; height: auto; }
@@ -191,7 +190,6 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .affiche li + li { margin-top: 6px; }
 .affiche p { margin: 0; }
 .affiche .adresse { font-size: 13px; color: var(--gris); word-break: break-all; }
-.entreprise { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .02em; }
 
 .qr-personnes { width: min(60vw, 220px); margin: 0 auto 12px; }
 .qr-personnes svg { display: block; width: 100%; height: auto; }

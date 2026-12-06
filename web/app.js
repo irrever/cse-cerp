@@ -1293,11 +1293,11 @@ function blocInfosDuJour() {
 // les derniers titres restent sur l'appareil, et en cas d'échec on ne réessaie pas avant 30 minutes.
 const ACTUS_DELAI = 60 * 60 * 1000;
 const CLE_ACTUS = 'espace-cse-actus-du-jour';
-// Démonstration : l'onglet Info / météo montre des données d'exemple, sans appel aux sites, pour qu'un aperçu qui ne
-// peut pas les joindre affiche tout de même ses visuels. Dans l'adresse, `?infos=reelles` rétablit les appels réels.
+// Démonstration : l'onglet Info / météo n'appelle aucun site, pour qu'un aperçu qui ne peut pas les joindre affiche
+// tout de même ses données. Dans l'adresse, `?infos=reelles` rétablit les appels réels.
 const INFOS_REELLES = new URLSearchParams(location.search).get('infos') === 'reelles';
 const infosDExemple = () => etat.api?.mode === 'demo' && !INFOS_REELLES;
-// Données d'exemple : météo fictive pour les villes de config.js, titres fictifs avec des visuels générés.
+// Données de démonstration : météo fictive pour les villes de config.js ; titres du jour copiés à la main, sans photo.
 const MESURES_EXEMPLE = [
   { t: 3.4, code: 3, min: 1.1, max: 6.2 }, { t: 4.1, code: 2, min: 1.0, max: 7.0 }, { t: 1.2, code: 61, min: -1.0, max: 4.0 },
   { t: -1.0, code: 71, min: -3.0, max: 1.0 }, { t: 0.2, code: 45, min: -2.0, max: 3.0 }, { t: 5.1, code: 0, min: 2.0, max: 8.0 },
@@ -1307,11 +1307,18 @@ const exempleMeteo = () => CONFIG.meteo.villes.map((v, i) => {
   const m = MESURES_EXEMPLE[i % MESURES_EXEMPLE.length];
   return { nom: v.nom, lien: v.lien, temperature: m.t, code: m.code, ciel: CIEL[m.code] ?? '', min: m.min, max: m.max };
 });
-const exempleActus = () => [['1', '#1f6fb2'], ['2', '#7a3e9d'], ['3', '#2e7d4f']].map(([n, couleur]) => ({
-  titre: `Titre d’exemple n° ${n}`,
-  resume: 'Texte d’exemple : le résumé du titre apparaît ici.',
-  lien: CONFIG.actualites.lien,
-  image: visuel(`Exemple ${n}`, 'À la une', couleur),
+// Les trois premiers titres de franceinfo, copiés à la main le 6 décembre 2026 pour la démonstration : ni appel aux sites,
+// ni photo copiée (leur réutilisation reste à confirmer). Chaque titre garde un emplacement « Photo non copiée ».
+const TITRES_COPIES = [
+  { titre: 'Présidentielle 2027 : "Il nous faut une gauche qui sache rassembler" plaide le communiste Fabien Roussel pour son premier grand meeting de campagne', lien: 'https://www.franceinfo.fr/elections/presidentielle-2027-suivez-la-journee-du-dimanche-6-decembre-marquee-par-les-meetings-de-raphael-glucksmann-a-paris-et-de-fabien-roussel-a-avion_8316843.html' },
+  { titre: 'Faut-il s’inquiéter des trois cas de diphtérie détectés dans le Nord ?', lien: 'https://www.franceinfo.fr/sante/faut-il-s-inquieter-des-trois-cas-de-diphterie-detectes-dans-le-nord_8317101.html' },
+  { titre: 'Portés par Léon Marchand et Maxime Grousset, les nageurs français décrochent le bronze sur 4x100 mètres 4 nages lors des Mondiaux de natation', lien: 'https://www.franceinfo.fr/sports/natation/championnats-du-monde/emmenes-par-leon-marchand-les-nageurs-francais-decrochent-le-bronze-sur-4x100-metres-4-nages-lors-des-mondiaux-de-natation_8316996.html' },
+];
+const exempleActus = () => TITRES_COPIES.map(({ titre, lien }, i) => ({
+  titre,
+  resume: '',
+  lien,
+  image: visuel('Photo non copiée', 'À la une', ['#1f6fb2', '#7a3e9d', '#2e7d4f'][i]),
 }));
 let actus = null; // { quand, items: [{ titre, resume, lien, image }] }
 let actusEchecLe = 0;
@@ -1394,7 +1401,7 @@ function dessinerActus() {
         </a>
       </li>`).join('')}
     </ul>
-    <p class="meta">${donnees.exemple ? 'Données d’exemple, pour la démonstration.' : perimee ? `Mise à jour impossible : derniers titres reçus à ${heure}.` : `Titres mis à jour à ${heure}.`}</p>`;
+    <p class="meta">${donnees.exemple ? 'Titres copiés le 6 décembre 2026 pour la démonstration : ils ne sont pas mis à jour.' : perimee ? `Mise à jour impossible : derniers titres reçus à ${heure}.` : `Titres mis à jour à ${heure}.`}</p>`;
   // Une photo qui ne charge pas disparaît ; le titre et le lien restent.
   zone.querySelectorAll('img.actus-image').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
 }

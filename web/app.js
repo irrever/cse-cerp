@@ -723,9 +723,9 @@ async function rendre() {
         <div class="entete-gauche"><div id="zone-enveloppes">${enveloppes(avis)}</div></div>
         <button class="btn petit secondaire" data-action="deconnexion">Quitter</button>
       </div>
+      <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="236" height="192">
       <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
       <small>${esc(etat.membre.prenom)} ${esc(etat.membre.nom)} · ${esc(ROLES[etat.membre.role] ?? '')}</small>
-      <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo ${esc(CONFIG.entreprise)}" width="236" height="192">
     </header>
     <main class="contenu" id="contenu"></main>
     <nav class="onglets no-print"><div id="zone-onglets">${navigation(avis)}</div></nav>`;
@@ -1010,9 +1010,9 @@ async function afficherOnglet() {
 function enteteEcran(sousTitre = '') {
   return `
   <header class="entete entete-ecran">
+    <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="236" height="192">
     <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
     ${sousTitre ? `<small>${esc(sousTitre)}</small>` : ''}
-    <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo ${esc(CONFIG.entreprise)}" width="236" height="192">
   </header>`;
 }
 
@@ -1957,7 +1957,7 @@ const lienInscription = () => `${location.origin}${location.pathname}#inscriptio
 function vueAffiche() {
   const lien = lienInscription();
   return `
-  ${enteteEcran(`${CONFIG.entreprise}, pour le personnel`)}
+  ${enteteEcran()}
   <section class="affiche">
     <div class="actions no-print">
       <button class="btn" data-action="imprimer">Imprimer</button>
@@ -2154,7 +2154,7 @@ document.addEventListener('click', async (ev) => {
         try {
           await navigator.share({
             title: CONFIG.nomAppli,
-            text: `Créez votre compte ${CONFIG.nomAppli} (${CONFIG.entreprise}).`,
+            text: `Créez votre compte ${CONFIG.nomAppli}.`,
             url: lienInscription(),
           });
         } catch (e) {

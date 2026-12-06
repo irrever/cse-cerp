@@ -25,7 +25,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 ## Mise en service
 
 1. Créer un projet Supabase (région Europe).
-2. Dans `web/config.js`, renseigner `supabaseUrl` et `supabaseAnonKey` (clé « anon public », jamais la clé `service_role`). Vérifier aussi `entreprise` et `nomAppli`.
+2. Dans `web/config.js`, renseigner `supabaseUrl` et `supabaseAnonKey` (clé « anon public », jamais la clé `service_role`). Vérifier aussi `nomAppli`.
 3. Dans l'éditeur SQL du projet, exécuter dans l'ordre :
    1. `supabase/migrations/0001_init.sql`
    2. `supabase/migrations/0002_questions.sql`

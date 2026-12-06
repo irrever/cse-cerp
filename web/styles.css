@@ -27,7 +27,7 @@ h1, h2 { line-height: 1.25; }
 
 #app { max-width: 620px; min-height: 100vh; margin: 0 auto; padding-bottom: 88px; }
 
-/* En-tête : fond blanc, « Espace CSE » centré (CSE en vert du logo), logo de la société dessous, actions dans les coins */
+/* En-tête : fond blanc, logo de la société centré en haut, « Espace CSE » dessous (CSE en vert du logo), actions dans les coins */
 .entete {
   position: sticky; top: 0; z-index: 5;
   display: flex; flex-direction: column; align-items: center; text-align: center;
@@ -35,10 +35,10 @@ h1, h2 { line-height: 1.25; }
   background: var(--blanc); color: var(--logo-marine);
   border-bottom: 4px solid var(--logo-vert-clair);
 }
-.entete h1 { margin: 0; font-size: 18px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; padding-left: .12em; }
+.entete h1 { margin: 10px 0 0; font-size: 18px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; padding-left: .12em; }
 .entete h1 .cse { color: var(--logo-vert); }
-.entete small { font-size: 14px; color: var(--gris); }
-.entete-logo { display: block; height: 72px; width: auto; margin-top: 12px; }
+.entete small { margin-top: 4px; font-size: 14px; color: var(--gris); }
+.entete-logo { display: block; height: 72px; width: auto; }
 
 .contenu { padding: 16px; }
 

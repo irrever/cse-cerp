@@ -1,7 +1,6 @@
 // Configuration. Tant que supabaseUrl est vide, l'application tourne en mode démonstration
 // (données fictives, stockées dans le navigateur).
 export const CONFIG = {
-  entreprise: 'Cerp Dijon',         // nom de la société (texte de remplacement du logo, invitation à créer un compte)
   logo: 'logo-cerp.png',            // logo de la société, affiché dans l'en-tête (fichier du dossier web)
   nomAppli: 'Espace CSE',          // nom provisoire, à remplacer ; « CSE » s'écrit en vert dans l'en-tête
   supabaseUrl: 'https://yaxcialhcsuzoeyacprr.supabase.co', // projet « espace-cse » (Supabase, région West EU, Irlande)

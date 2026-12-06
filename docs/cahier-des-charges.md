@@ -18,6 +18,10 @@ Une personne désignée reçoit les questions du personnel. Un administrateur la
 
 - Chaque personne reçoit une carte nominative, remise en main propre. La carte porte un identifiant (6 caractères) et un code d'activation (8 caractères).
 - Premier accès : identifiant et code d'activation, puis choix d'un code personnel à 6 chiffres.
+- La carte porte aussi un QR code qui contient les mêmes éléments. Le scanner ouvre l'application et la connexion se fait seule ; il reste à choisir son code personnel.
+- Une fois le code personnel choisi, le code de la carte ne sert plus. Scanner à nouveau la carte, sur le même téléphone, indique que le compte existe déjà.
+- Un compte par personne. Seul un administrateur crée un compte, à partir de la liste. Une carte perdue se remplace par un nouveau code, sans second compte.
+- Le QR code reprend le code d'activation : il vaut la carte elle-même. Les cartes se remettent en main propre.
 - Pas de réinitialisation en ligne. Un administrateur génère un nouveau code et réédite la carte.
 - Seul un identifiant présent dans la liste peut ouvrir un accès.
 - Les identifiants ne reprennent pas les matricules RH.
@@ -68,3 +72,4 @@ Une personne désignée reçoit les questions du personnel. Un administrateur la
 - Charte de publication, rédigée par le CSE.
 - Liste des personnes désignées pour recevoir les questions : faut-il l’afficher aux salariés, pour la transparence ?
 - Sujets des questions : à valider.
+- Connexion sur iPhone : l'application installée et Safari ont en général des mémoires séparées. À vérifier sur un appareil réel.

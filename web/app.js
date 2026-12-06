@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { qrcode } from './vendor/qrcode-generator.js';
 
 // Espace CSE : application côté navigateur.
 // Deux sources de données, au même format : la démonstration (fictive, dans le navigateur)
@@ -11,6 +12,7 @@ const app = document.getElementById('app');
 const etat = {
   api: null, membre: null, onglet: 'actus', filtre: '',
   cartes: null, edition: null, flash: null, cache: {}, membres: [],
+  identifiantPre: '', avisConnexion: '',
 };
 
 // ---------- utilitaires ----------
@@ -498,9 +500,10 @@ function vueConnexion() {
   return `
   <section class="connexion">
     <h1>${esc(CONFIG.nomAppli)}</h1>
+    ${etat.avisConnexion ? `<p class="erreur">${esc(etat.avisConnexion)}</p>` : ''}
     <p class="muet">Connectez-vous avec l’identifiant et le code de votre carte.</p>
     <form class="formulaire" data-form="connexion">
-      <label>Identifiant <input name="identifiant" autocomplete="username" autocapitalize="characters" spellcheck="false" required></label>
+      <label>Identifiant <input name="identifiant" value="${esc(etat.identifiantPre)}" autocomplete="username" autocapitalize="characters" spellcheck="false" required></label>
       <label>Code <input name="code" type="password" autocomplete="current-password" autocapitalize="characters" spellcheck="false" required></label>
       <button class="btn" type="submit">Se connecter</button>
       <p class="message" role="alert"></p>
@@ -753,18 +756,32 @@ function vueCartes(liste) {
       <button class="btn" data-action="imprimer">Imprimer les cartes</button>
       <button class="btn secondaire" data-action="fermer-cartes">Terminé</button>
     </div>
-    <p class="meta no-print">Les codes ne seront plus affichés après cette page. Pour un nouveau code, utilisez « Nouveau code » dans la liste.</p>
+    <p class="meta no-print">Les codes ne seront plus affichés après cette page. Pour un nouveau code, utilisez « Nouveau code » dans la liste. Le QR code reprend le code de la carte : remettez-la en main propre.</p>
     <div class="zone-cartes">
       ${liste.map((p) => `
       <div class="carte-imprimable">
-        <h3>${esc(CONFIG.nomAppli)}</h3>
-        <div class="nom">${esc(p.prenom)} ${esc(p.nom)}</div>
-        <div>Identifiant : <span class="cle">${esc(p.identifiant)}</span></div>
-        <div>Code : <span class="cle">${esc(p.code)}</span></div>
-        <small>Connexion : ${esc(adresse)}. Choisissez ensuite votre code personnel à 6 chiffres.</small>
+        <div class="corps">
+          <div class="textes">
+            <h3>${esc(CONFIG.nomAppli)}</h3>
+            <div class="nom">${esc(p.prenom)} ${esc(p.nom)}</div>
+            <div>Identifiant : <span class="cle">${esc(p.identifiant)}</span></div>
+            <div>Code : <span class="cle">${esc(p.code)}</span></div>
+          </div>
+          <div class="qr">${qrConnexion(p, adresse)}</div>
+        </div>
+        <small>Scannez le QR code, ou ouvrez ${esc(adresse)}. Puis choisissez votre code personnel à 6 chiffres.</small>
       </div>`).join('')}
     </div>
   </section>`;
+}
+
+// QR code de la carte, généré dans le navigateur de l'administrateur : aucun service externe ne reçoit les codes.
+function qrConnexion(p, adresse) {
+  const lien = `${adresse}#i=${encodeURIComponent(p.identifiant)}&c=${encodeURIComponent(p.code.replace(/-/g, ''))}`;
+  const qr = qrcode(0, 'M');
+  qr.addData(lien);
+  qr.make();
+  return qr.createSvgTag({ cellSize: 2, scalable: true, alt: 'QR code de connexion' });
 }
 
 // ---------- actions ----------
@@ -824,7 +841,9 @@ async function traiter(form) {
   const fd = new FormData(form);
 
   if (type === 'connexion') {
+    etat.avisConnexion = '';
     etat.membre = await etat.api.connexion(fd.get('identifiant'), fd.get('code'));
+    etat.identifiantPre = '';
     return rendre();
   }
   if (type === 'nouveau-code') {
@@ -990,10 +1009,44 @@ document.addEventListener('input', (ev) => {
   if (zone) zone.innerHTML = tableauMembres();
 });
 
+// ---------- carte nominative (QR code) ----------
+// Le QR code ouvre l'adresse avec l'identifiant et le code dans la partie après « # » : cette partie
+// n'est jamais envoyée au serveur. L'adresse est nettoyée dès la lecture.
+function lireCarteQr() {
+  if (!location.hash) return null;
+  const parametres = new URLSearchParams(location.hash.slice(1));
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { /* adresse non modifiable */ }
+  const identifiant = nettoyer(parametres.get('i'));
+  const code = nettoyer(parametres.get('c'));
+  if (!/^[A-Z0-9]{6}$/.test(identifiant) || !/^[A-Z0-9]{8}$/.test(code)) return null;
+  return { identifiant, code };
+}
+
+// Premier accès : connexion automatique, puis choix du code personnel.
+// Carte déjà utilisée : l'application le dit, sans rien demander de plus.
+async function ouvrirParCarte({ identifiant, code }) {
+  if (etat.membre) {
+    if (etat.membre.identifiant !== identifiant) {
+      flash('Ce téléphone est connecté à un autre compte. Quittez-le pour utiliser cette carte.', 'erreur');
+    } else if (!etat.membre.doit_changer_code) {
+      flash('Vous avez déjà un compte sur ce téléphone : c’est terminé, vous êtes connecté.');
+    }
+    return;
+  }
+  try {
+    etat.membre = await etat.api.connexion(identifiant, code);
+  } catch (_) {
+    etat.identifiantPre = identifiant;
+    etat.avisConnexion = 'Ce code de carte n’est plus valable. Si vous avez déjà un compte, saisissez votre code personnel à 6 chiffres ci-dessous. Si vous avez reçu une nouvelle carte, scannez-la. Sinon, demandez un nouveau code à un administrateur.';
+  }
+}
+
 // ---------- démarrage ----------
 async function demarrer() {
   etat.api = await creerApi();
+  const carte = lireCarteQr();
   etat.membre = await etat.api.session();
+  if (carte) await ouvrirParCarte(carte);
   await rendre();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

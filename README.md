@@ -52,5 +52,7 @@ Un code perdu se remplace par « Nouveau code » dans la liste. Les cartes ne so
 
 - Le domaine technique des comptes (`cse.invalid`) doit être identique dans `web/config.js` et dans la fonction `admin-membres`.
 - Les questions du personnel ne sont lues que par les personnes désignées. Un administrateur peut se désigner lui-même : à encadrer dans la charte du CSE.
+- Les cartes portent le code d'activation en clair et dans le QR code. Le QR code est généré dans le navigateur de l'administrateur : aucun service externe ne reçoit les codes.
+- Sur iPhone, l'application installée sur l'écran d'accueil n'a en général pas la connexion de Safari : après le premier accès, la personne se reconnecte une fois dans l'application installée. À vérifier sur un appareil réel.
 - Ne jamais committer de liste nominative. Le `.gitignore` exclut les fichiers `.csv`.
 - Les étapes de mise en service n'ont pas encore été exécutées contre un projet Supabase réel.

@@ -138,6 +138,10 @@ th { font-size: 13px; color: var(--gris); background: #f7f9fc; }
 .carte-imprimable .nom { font-size: 12pt; font-weight: 700; }
 .carte-imprimable .cle { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12pt; font-weight: 700; }
 .carte-imprimable small { font-size: 7.5pt; color: #333; }
+.carte-imprimable .corps { display: flex; gap: 3mm; flex: 1; min-height: 0; }
+.carte-imprimable .textes { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.carte-imprimable .qr { flex: none; width: 24mm; height: 24mm; }
+.carte-imprimable .qr svg { display: block; width: 100%; height: 100%; }
 
 @media print {
   .no-print { display: none !important; }

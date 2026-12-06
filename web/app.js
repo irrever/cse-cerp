@@ -1265,14 +1265,19 @@ const ILLUSTRATION_CIEL = `
   <circle cx="262" cy="40" r="24" fill="#f7eccf" mask="url(#croissant)"/>
 </svg>`;
 
-// Onglet « Info / météo » : à la une (titres d'un flux d'information), météo de la région, horoscope (liens vers le site).
+// Onglet « Info / météo » : à la une (titres d'un flux d'information), lien vers Force Ouvrière, météo de la région, horoscope (liens vers le site).
 function blocInfosDuJour() {
-  const { horoscope, actualites } = CONFIG;
+  const { horoscope, actualites, forceOuvriere } = CONFIG;
   return `
   <section class="carte actus-du-jour" aria-labelledby="titre-actus-du-jour">
     <h2 id="titre-actus-du-jour">À la une</h2>
     <div id="actus-du-jour"><p class="muet">Chargement des titres…</p></div>
     <p class="meta">Titres : <a href="${esc(actualites.lien)}" target="_blank" rel="noopener noreferrer">${esc(actualites.libelle)}</a>, un site extérieur. Un clic ouvre l’article sur son site.</p>
+  </section>
+  <section class="carte" aria-labelledby="titre-force-ouvriere">
+    <h2 id="titre-force-ouvriere">${esc(forceOuvriere.libelle)}</h2>
+    <p class="meta">Les articles se lisent sur son site, un site extérieur qui s’ouvre dans un nouvel onglet.</p>
+    <a class="btn" href="${esc(forceOuvriere.lien)}" target="_blank" rel="noopener noreferrer">Lire les articles sur ${esc(forceOuvriere.libelle)}</a>
   </section>
   <section class="carte meteo" aria-labelledby="titre-meteo">
     <div class="meteo-entete"><h2 id="titre-meteo">Météo de la région</h2><span class="meta" id="meteo-maj"></span></div>

@@ -6,13 +6,19 @@ export const CONFIG = {
   supabaseUrl: '',                 // ex. 'https://xxxxxxxx.supabase.co'
   supabaseAnonKey: '',             // clé « anon public » du projet (jamais la clé service_role)
   domaineEmail: 'cse.invalid',     // domaine technique des comptes : identique dans la fonction admin-membres
-  // Onglet « Info / météo », dans cet ordre : à la une, météo, horoscope.
+  // Onglet « Info / météo », dans cet ordre : à la une, lien vers Force Ouvrière, météo, horoscope.
   // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.
   actualites: {
     libelle: 'franceinfo',
     lien: 'https://www.franceinfo.fr/',
     flux: 'https://www.franceinfo.fr/titres.rss',
     nombre: 3,
+  },
+  // Force Ouvrière : lien seulement. Son site interdit la reproduction de ses contenus sans accord préalable :
+  // l'application n'en copie ni les titres ni les photos.
+  forceOuvriere: {
+    libelle: 'Force Ouvrière',
+    lien: 'https://www.force-ouvriere.fr/',
   },
   // Météo : coordonnées des villes (Open-Meteo) et page Météo-France de chacune.
   meteo: {

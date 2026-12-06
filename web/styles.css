@@ -120,11 +120,52 @@ input[type="checkbox"] { width: 22px; height: 22px; padding: 0; }
 }
 .connexion h1 { margin: 0; font-size: 28px; color: var(--bleu); }
 
-/* Tableau des personnes */
-.tableau { overflow-x: auto; background: var(--blanc); border-radius: 12px; }
-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eef1f5; vertical-align: middle; }
-th { font-size: 13px; color: var(--gris); background: #f7f9fc; }
+/* Personnes : une ligne par personne, qui s’ouvre pour afficher ses actions */
+.recherche { display: block; margin-bottom: 12px; }
+.liste-personnes {
+  list-style: none; margin: 0; padding: 0;
+  background: var(--blanc); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+}
+.personne + .personne { border-top: 1px solid #eef1f5; }
+.personne summary { min-height: 60px; padding: 10px 14px; }
+.identite { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.nom-complet { overflow-wrap: anywhere; }
+.etats { display: grid; justify-items: end; gap: 4px; flex-shrink: 0; }
+.etats .badge { margin-left: 0; }
+.pastille-ok {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  background: var(--vert-clair); color: var(--vert); font-size: 12px;
+}
+.badge.neutre { background: #e5e8ee; color: #3d4652; }
+.details-personne {
+  display: grid; gap: 12px; padding: 4px 14px 16px; background: #f7f9fc;
+}
+.details-personne .meta { margin: 0; }
+.champ-ligne { display: grid; gap: 6px; font-size: 15px; font-weight: 600; }
+.champ-ligne select { width: 100%; min-height: 44px; }
+.case-ligne { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
+.details-personne .actions .btn { min-height: 44px; }
+
+/* Ce qui s’ouvre et se ferme : lignes et blocs repliés */
+details > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  cursor: pointer; list-style: none;
+}
+details > summary::-webkit-details-marker { display: none; }
+details > summary:focus-visible { outline: 2px solid var(--bleu); outline-offset: -2px; }
+details > summary::after {
+  content: ''; flex-shrink: 0; width: 8px; height: 8px; margin: 0 2px 0 4px;
+  border-right: 2px solid var(--gris); border-bottom: 2px solid var(--gris);
+  transform: rotate(45deg); transition: transform .15s;
+}
+details[open] > summary::after { transform: rotate(-135deg); }
+
+/* Bloc repliable (ajout de plusieurs personnes) */
+.repliable { background: var(--blanc); border-radius: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.repliable > summary { min-height: 56px; padding: 14px 16px; font-size: 17px; font-weight: 700; color: var(--bleu); }
+.repliable[open] > summary { border-bottom: 1px solid #eef1f5; }
+.repliable-contenu { display: grid; gap: 14px; padding: 16px; }
 
 /* Affiche d'inscription : grand QR code, à imprimer */
 .affiche {

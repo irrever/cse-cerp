@@ -52,8 +52,8 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 
    Ouvrir ensuite le site, choisir « Créer mon compte », puis saisir nom, prénom et code personnel.
 7. Héberger le dossier `web/` en HTTPS. Un hébergement gratuit est possible sans rendre le dépôt public (Cloudflare Pages accepte les dépôts privés).
-8. Dans « Personnes », ajouter les salariés : une personne à la fois, ou une liste `NOM;Prénom` (100 personnes au maximum par envoi). Imprimer ensuite l'affiche d'inscription et la placer au travail. Le second administrateur s'ajoute de la même façon, avec le rôle « Administrateur ».
-9. Cocher « Questions » pour les personnes désignées pour recevoir les questions du personnel. Seules les personnes ayant créé leur compte peuvent être désignées. Ces désignations se modifient à tout moment.
+8. Dans « Personnes », ajouter les salariés : une personne à la fois, ou plusieurs d’un coup avec « Ajouter plusieurs personnes d’un coup » (une ligne `NOM;Prénom` par personne, 100 personnes au maximum par envoi). Imprimer ensuite l'affiche d'inscription et la placer au travail. Le second administrateur s'ajoute de la même façon, avec le rôle « Administrateur ».
+9. Dans « Personnes », ouvrir la ligne d’une personne et cocher « Reçoit les questions du personnel » pour la désigner. Seules les personnes ayant créé leur compte peuvent être désignées. Ces désignations se modifient à tout moment.
 
 ## Structure
 

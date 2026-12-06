@@ -14,6 +14,7 @@ const app = document.getElementById('app');
 const etat = {
   api: null, membre: null, ecran: 'connexion', onglet: 'actus', filtre: '',
   affiche: false, edition: null, flash: null, cache: {}, membres: [],
+  ouvertes: new Set(), // lignes et blocs repliés dans « Personnes », gardés entre deux affichages
 };
 
 // ---------- utilitaires ----------
@@ -22,6 +23,11 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
 })[c]);
 const paragraphe = (v) => esc(v).replace(/\n/g, '<br>');
 const texte = (v) => String(v ?? '').trim();
+// Recherche sans accents ni majuscules : « lea » trouve « Léa », « salarie » trouve « Salarié ».
+const sansAccent = (v) => String(v ?? '')
+  .replace(/œ/gi, 'oe').replace(/æ/gi, 'ae')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase();
 const nettoyer = (v) => String(v ?? '').toUpperCase().replace(/[\s-]/g, '');
 const aleatoire = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (o) => ALPHABET[o % ALPHABET.length]).join('');
 const dateLongue = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
@@ -771,62 +777,83 @@ async function vueMembres() {
       <button class="btn" type="submit">Ajouter à la liste</button>
       <p class="message" role="alert"></p>
     </form>
-    <p class="meta">Dès qu’elle a créé son compte, la liste indique « Créé ».</p>
+    <p class="meta">Dès qu’elle a créé son compte, la liste indique « Créé&nbsp;».</p>
   </section>
   <section class="bloc">
-    <h2>Ajouter plusieurs personnes (liste)</h2>
-    <form class="formulaire" data-form="ajouter-personnes">
-      <label>Une personne par ligne, au format NOM;Prénom
-        <textarea name="liste" rows="6" required></textarea>
-      </label>
-      <label>Rôle <select name="role">${roles}</select></label>
-      <button class="btn" type="submit">Ajouter à la liste</button>
-      <p class="message" role="alert"></p>
-    </form>
-    <p class="meta">100 personnes au maximum par envoi. Une personne déjà sur la liste n’est pas ajoutée une seconde fois. Intérimaires et CDD : même procédure. Au départ d’une personne, désactivez-la ou supprimez-la.</p>
+    <details class="repliable" data-cle="ajout-multiple" ${etat.ouvertes.has('ajout-multiple') ? 'open' : ''}>
+      <summary>Ajouter plusieurs personnes d’un coup</summary>
+      <div class="repliable-contenu">
+        <p class="meta">Sert à charger plusieurs personnes en une seule fois : la liste du personnel au départ, ou un groupe (arrivées, intérimaires, CDD). Une personne par ligne, au format NOM;Prénom. 100 personnes au maximum par envoi. Une personne déjà sur la liste n’est pas ajoutée une seconde fois.</p>
+        <form class="formulaire" data-form="ajouter-personnes">
+          <label>Une personne par ligne, au format NOM;Prénom
+            <textarea name="liste" rows="6" required></textarea>
+          </label>
+          <label>Rôle <select name="role">${roles}</select></label>
+          <button class="btn" type="submit">Ajouter à la liste</button>
+          <p class="message" role="alert"></p>
+        </form>
+      </div>
+    </details>
   </section>
   <section class="bloc">
     <h2>Personnes (${etat.membres.length})</h2>
-    <p class="meta">${sansCompte} personne(s) de la liste n’ont pas encore créé leur compte. Cochez « Questions » pour désigner les personnes qui reçoivent les questions du personnel : seules les personnes ayant créé leur compte peuvent être désignées. Un administrateur ne lit ces questions que s’il est lui-même désigné.</p>
-    <label>Rechercher <input data-input="filtre" value="${esc(etat.filtre)}" placeholder="Nom ou prénom"></label>
-    <div class="tableau" id="liste-membres">${tableauMembres()}</div>
+    <p class="meta">${sansCompte} personne(s) n’ont pas encore créé leur compte. Ouvrez une ligne pour voir les actions sur la personne, dont la désignation pour recevoir les questions du personnel. Un administrateur ne lit ces questions que s’il est lui-même désigné.</p>
+    <input class="recherche" type="search" data-input="filtre" value="${esc(etat.filtre)}" placeholder="Nom, prénom ou rôle" aria-label="Rechercher dans les personnes" autocomplete="off">
+    <div id="liste-membres">${listePersonnes()}</div>
   </section>`;
 }
 
-function tableauMembres() {
-  const f = etat.filtre.trim().toLowerCase();
-  const liste = etat.membres.filter((m) => !f || `${m.nom} ${m.prenom}`.toLowerCase().includes(f));
-  if (!liste.length) return '<p class="muet" style="padding:12px">Aucune personne trouvée.</p>';
-  const roles = (m) => Object.entries(ROLES)
+// Liste des personnes : une ligne par personne, qui s’ouvre pour afficher ses actions.
+// La recherche porte sur le nom, le prénom et le rôle, sans accents ni majuscules, dans l’ordre qu’on veut.
+function listePersonnes() {
+  const mots = sansAccent(etat.filtre).split(/\s+/).filter(Boolean);
+  const trouvees = etat.membres.filter((m) => {
+    const cible = sansAccent(`${m.nom} ${m.prenom} ${ROLES[m.role] ?? ''}`);
+    return mots.every((mot) => cible.includes(mot));
+  });
+  if (!trouvees.length) return '<p class="muet">Aucune personne trouvée.</p>';
+  const resultats = mots.length
+    ? `<p class="meta">${trouvees.length} résultat${trouvees.length > 1 ? 's' : ''} sur ${etat.membres.length}</p>`
+    : '';
+  return `${resultats}<ul class="liste-personnes">${trouvees.map((m) => ligneDePersonne(m)).join('')}</ul>`;
+}
+
+function ligneDePersonne(m) {
+  const soi = m.id === etat.membre.id;
+  const cle = `personne:${m.id}`;
+  const roles = Object.entries(ROLES)
     .map(([v, l]) => `<option value="${v}" ${m.role === v ? 'selected' : ''}>${esc(l)}</option>`)
     .join('');
   return `
-  <table>
-    <thead><tr><th>Nom</th><th>Prénom</th><th>Rôle</th><th>Compte</th><th>Questions</th><th></th></tr></thead>
-    <tbody>
-      ${liste.map((m) => {
-        const soi = m.id === etat.membre.id;
-        return `
-        <tr>
-          <td>${esc(m.nom)}</td>
-          <td>${esc(m.prenom)}</td>
-          <td><select data-change="role" data-id="${esc(m.id)}" aria-label="Rôle" ${soi ? 'disabled' : ''}>${roles(m)}</select></td>
-          <td>
-            ${m.inscrit ? 'Créé' : '<span class="badge">Pas encore créé</span>'}
-            ${m.actif ? '' : '<span class="badge">Désactivé</span>'}
-          </td>
-          <td><input type="checkbox" data-change="destinataire" data-id="${esc(m.id)}" ${m.destinataire ? 'checked' : ''} ${m.inscrit ? '' : 'disabled'} aria-label="Reçoit les questions du personnel"></td>
-          <td>
-            <div class="actions">
-              ${m.inscrit ? `<button class="btn petit secondaire" data-action="reinitialiser" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>Réinitialiser le compte</button>` : ''}
-              <button class="btn petit secondaire" data-action="statut" data-id="${esc(m.id)}" data-val="${m.actif ? '0' : '1'}" ${soi ? 'disabled' : ''}>${m.actif ? 'Désactiver' : 'Réactiver'}</button>
-              <button class="btn petit danger" data-action="supprimer-membre" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>Supprimer</button>
-            </div>
-          </td>
-        </tr>`;
-      }).join('')}
-    </tbody>
-  </table>`;
+  <li class="personne">
+    <details data-cle="${esc(cle)}" ${etat.ouvertes.has(cle) ? 'open' : ''}>
+      <summary>
+        <span class="identite">
+          <span class="nom-complet"><strong>${esc(m.nom)}</strong> ${esc(m.prenom)}</span>
+          <span class="meta">${esc(ROLES[m.role] ?? '')}</span>
+        </span>
+        <span class="etats">
+          ${m.inscrit ? '<span class="pastille-ok etat-compte">Créé</span>' : '<span class="badge etat-compte">Pas encore créé</span>'}
+          ${m.actif ? '' : '<span class="badge neutre">Désactivé</span>'}
+        </span>
+      </summary>
+      <div class="details-personne">
+        <label class="champ-ligne">Rôle
+          <select data-change="role" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>${roles}</select>
+        </label>
+        <label class="case-ligne">
+          <input type="checkbox" data-change="destinataire" data-id="${esc(m.id)}" ${m.destinataire ? 'checked' : ''} ${m.inscrit ? '' : 'disabled'}>
+          Reçoit les questions du personnel
+        </label>
+        ${m.inscrit ? '' : '<p class="meta">Désignable une fois le compte créé.</p>'}
+        <div class="actions">
+          ${m.inscrit ? `<button class="btn petit secondaire" data-action="reinitialiser" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>Réinitialiser le compte</button>` : ''}
+          <button class="btn petit secondaire" data-action="statut" data-id="${esc(m.id)}" data-val="${m.actif ? '0' : '1'}" ${soi ? 'disabled' : ''}>${m.actif ? 'Désactiver' : 'Réactiver'}</button>
+          <button class="btn petit danger" data-action="supprimer-membre" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>Supprimer</button>
+        </div>
+      </div>
+    </details>
+  </li>`;
 }
 
 // ---------- affiche d'inscription (QR code) ----------
@@ -924,6 +951,7 @@ async function ajouterDepuisFormulaire(fd) {
   const details = existants.length ? ` Déjà sur la liste, non ajoutées : ${existants.join(', ')}.` : '';
   const suite = ajoutes ? ' Elles créent leur compte avec le QR code affiché au travail.' : '';
   flash(`${ajoutes} personne(s) ajoutée(s) à la liste.${suite}${details}`, ajoutes ? 'succes' : 'erreur');
+  if (ajoutes) etat.ouvertes.delete('ajout-multiple');
   await afficherOnglet();
 }
 
@@ -1003,7 +1031,7 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
-        Object.assign(etat, { membre: null, ecran: 'connexion', affiche: false, edition: null, flash: null });
+        Object.assign(etat, { membre: null, ecran: 'connexion', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set() });
         await rendre();
         break;
       case 'partager-lien': {
@@ -1134,12 +1162,29 @@ document.addEventListener('change', async (ev) => {
   await afficherOnglet();
 });
 
+// Relit à l’écran les lignes et blocs ouverts : c’est la référence au moment de redessiner la liste.
+function memoriserOuvertures() {
+  document.querySelectorAll('details[data-cle]').forEach((d) => {
+    if (d.open) etat.ouvertes.add(d.dataset.cle);
+    else etat.ouvertes.delete(d.dataset.cle);
+  });
+}
+
 document.addEventListener('input', (ev) => {
   if (ev.target.dataset.input !== 'filtre') return;
+  memoriserOuvertures();
   etat.filtre = ev.target.value;
   const zone = document.getElementById('liste-membres');
-  if (zone) zone.innerHTML = tableauMembres();
+  if (zone) zone.innerHTML = listePersonnes();
 });
+
+// Une ligne ou un bloc ouvert reste ouvert après chaque affichage : son état est gardé dans etat.ouvertes.
+document.addEventListener('toggle', (ev) => {
+  const el = ev.target;
+  if (!(el instanceof HTMLDetailsElement) || !el.dataset.cle) return;
+  if (el.open) etat.ouvertes.add(el.dataset.cle);
+  else etat.ouvertes.delete(el.dataset.cle);
+}, true);
 
 // ---------- lien d'inscription (QR code affiché au travail) ----------
 // Le QR code ouvre l'application avec « #inscription » : l'écran de création de compte s'affiche.

@@ -1011,10 +1011,12 @@ function vueConnexion() {
     ? '<p class="meta">Démonstration : Démo Administrateur, Démo Élu éditeur ou Démo Salarié, code 123456. Léa Dupont figure sur la liste sans compte : elle peut le créer.</p>'
     : '';
   return `
-  <section class="connexion">
-    <p class="entreprise">${esc(CONFIG.entreprise)}</p>
-    <h1>${esc(CONFIG.nomAppli)}</h1>
-    <p class="muet">Connectez-vous avec votre nom, votre prénom et votre code personnel.</p>
+  <header class="entete entete-accueil">
+    <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
+    <small>Connectez-vous avec votre nom, votre prénom et votre code personnel.</small>
+    <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo ${esc(CONFIG.entreprise)}" width="236" height="192">
+  </header>
+  <section class="connexion sous-entete">
     <form class="formulaire" data-form="connexion">
       <label>Nom <input name="nom" autocomplete="family-name" autocapitalize="words" required></label>
       <label>Prénom <input name="prenom" autocomplete="given-name" autocapitalize="words" required></label>

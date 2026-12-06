@@ -127,6 +127,9 @@ input[type="checkbox"] { width: 22px; height: 22px; padding: 0; }
   min-height: 100vh; max-width: 420px; margin: 0 auto; padding: 24px;
 }
 .connexion h1 { margin: 0; font-size: 28px; color: var(--bleu); }
+/* Écran de connexion : le même bandeau que dans l’appli, sans rester collé en haut (le clavier du téléphone ne doit pas le cacher) */
+.entete-accueil { position: static; }
+.connexion.sous-entete { min-height: 0; align-content: start; }
 
 /* Personnes : une ligne par personne, qui s’ouvre pour afficher ses actions */
 .recherche { display: block; margin-bottom: 12px; }

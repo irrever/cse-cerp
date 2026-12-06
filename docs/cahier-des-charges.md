@@ -21,7 +21,7 @@ Une personne désignée reçoit les questions du personnel et y répond. Un admi
 - L'affiche d'inscription, affichée au travail, contient un QR code qui ouvre la page de création de compte. Ce QR code ne porte aucun code.
 - Le même QR code se trouve dans « Personnes » : l'administrateur l'envoie à une personne qui n'a pas encore créé son compte, ou le lui fait faire scanner.
 - La création demande le nom, le prénom et un code personnel à 6 chiffres, choisi par la personne. Le code n'est jamais affiché ni enregistré en clair.
-- La connexion se fait ensuite avec le nom, le prénom et le code personnel.
+- La connexion se fait ensuite avec le nom, le prénom et le code personnel. La case « Rester connecté sur cet appareil » garde la session sur ce téléphone : décochée, la personne se reconnecte à chaque ouverture de l'application. Après la création du compte, la personne reste connectée sur ce téléphone.
 - Un compte par personne. Une personne qui a déjà un compte, ou qui ne figure pas sur la liste, reçoit le même message de refus. La réponse ne révèle ni la présence sur la liste, ni l'existence d'un compte.
 - Pas de réinitialisation en ligne. Un administrateur réinitialise le compte, et la personne recrée le sien avec le QR code.
 - Les identifiants ne reprennent pas les matricules RH.

@@ -176,11 +176,52 @@ const stockage = (() => {
     return {
       getItem: (cle) => (memoireDemo.has(cle) ? memoireDemo.get(cle) : null),
       setItem: (cle, valeur) => { memoireDemo.set(cle, String(valeur)); },
+      removeItem: (cle) => { memoireDemo.delete(cle); },
     };
   }
 })();
-const lireDemo = () => JSON.parse(stockage.getItem(CLE_DEMO) || 'null') || semerDemo();
-const ecrireDemo = (d) => stockage.setItem(CLE_DEMO, JSON.stringify(d));
+// Rester connecté : case cochée à la connexion. Cochée, la session reste sur ce téléphone ; décochée, elle ne vaut que pour
+// cette visite de l'application (sessionStorage) : à la prochaine ouverture, il faut se reconnecter.
+const CLE_RESTER = 'espace-cse-rester-connecte';
+const CLE_SESSION_DEMO = 'espace-cse-session-demo';
+const memoireVisite = new Map();
+const visite = (() => {
+  try {
+    sessionStorage.setItem('test-' + CLE_RESTER, '1');
+    sessionStorage.removeItem('test-' + CLE_RESTER);
+    return sessionStorage;
+  } catch (_) {
+    return {
+      getItem: (cle) => (memoireVisite.has(cle) ? memoireVisite.get(cle) : null),
+      setItem: (cle, valeur) => { memoireVisite.set(cle, String(valeur)); },
+      removeItem: (cle) => { memoireVisite.delete(cle); },
+    };
+  }
+})();
+const restePermanent = () => stockage.getItem(CLE_RESTER) === '1';
+const preferenceRester = (rester) => stockage.setItem(CLE_RESTER, rester ? '1' : '0');
+// Session de Supabase : rangée là où la case l'indique.
+const stockageSession = {
+  getItem: (cle) => (restePermanent() ? stockage : visite).getItem(cle),
+  setItem: (cle, valeur) => (restePermanent() ? stockage : visite).setItem(cle, valeur),
+  removeItem: (cle) => { stockage.removeItem(cle); visite.removeItem(cle); },
+};
+
+// Démonstration : la session est rangée comme la case l'indique (voir ci-dessus).
+const lireDemo = () => {
+  const d = JSON.parse(stockage.getItem(CLE_DEMO) || 'null') || semerDemo();
+  if (!restePermanent()) d.session = visite.getItem(CLE_SESSION_DEMO) || null;
+  return d;
+};
+const ecrireDemo = (d) => {
+  if (restePermanent()) {
+    visite.removeItem(CLE_SESSION_DEMO);
+    stockage.setItem(CLE_DEMO, JSON.stringify(d));
+  } else {
+    visite.setItem(CLE_SESSION_DEMO, d.session ?? '');
+    stockage.setItem(CLE_DEMO, JSON.stringify({ ...d, session: null }));
+  }
+};
 
 function apiDemo() {
   const trouver = (d, id) => d.membres.find((m) => m.id === id);
@@ -542,6 +583,7 @@ function apiSupabase(sb) {
       try { return await moi(); } catch (_) { return null; }
     },
     async connexion(nom, prenom, code) {
+      await sb.auth.signOut({ scope: 'local' }); // efface une session gardée avant : le choix de la case s'applique
       const { error } = await sb.auth.signInWithPassword({ email: courriel(nom, prenom), password: nettoyer(code) });
       if (error) throw new Error(ECHEC_CONNEXION);
       return moi();
@@ -687,7 +729,7 @@ function apiSupabase(sb) {
 async function creerApi() {
   if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-    return apiSupabase(createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey));
+    return apiSupabase(createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, { auth: { storage: stockageSession } }));
   }
   return apiDemo();
 }
@@ -1029,6 +1071,10 @@ function vueConnexion() {
       <label>Prénom <input name="prenom" autocomplete="given-name" autocapitalize="words" required></label>
       <label>Code personnel
         <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required>
+      </label>
+      <label class="case">
+        <input type="checkbox" name="rester">
+        <span>Rester connecté sur cet appareil : je n’aurai plus à taper mon nom et mon prénom.</span>
       </label>
       <button class="btn" type="submit">Se connecter</button>
       <p class="message" role="alert"></p>
@@ -2055,6 +2101,7 @@ async function traiter(form) {
 
   if (type === 'connexion') {
     const code = lireCodePersonnel(fd);
+    preferenceRester(fd.has('rester'));
     etat.membre = await etat.api.connexion(texte(fd.get('nom')), texte(fd.get('prenom')), code);
     etat.ecran = 'connexion';
     return rendre();
@@ -2065,6 +2112,7 @@ async function traiter(form) {
     if (!nom || !prenom) throw new Error('Indiquez votre nom et votre prénom.');
     const code = lireCodePersonnel(fd);
     if (code !== String(fd.get('confirmation') ?? '').trim()) throw new Error('Les deux codes ne correspondent pas.');
+    preferenceRester(true); // après la création, la personne reste connectée sur ce téléphone, comme auparavant
     etat.membre = await etat.api.inscrire(nom, prenom, code);
     etat.ecran = 'connexion';
     flash('Votre compte est créé. Vous êtes connecté.');

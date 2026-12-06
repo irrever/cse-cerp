@@ -727,7 +727,7 @@ async function rendre() {
     </header>
     <div id="zone-bandeaux" class="no-print">${bandeaux(avis)}</div>
     <main class="contenu" id="contenu"></main>
-    <nav class="onglets no-print">${navigation()}</nav>`;
+    <nav class="onglets no-print"><div id="zone-onglets">${navigation(avis)}</div></nav>`;
   await afficherOnglet();
 }
 
@@ -792,7 +792,7 @@ const banniere = (message, onglet, action) => `
     <button class="btn petit" data-action="onglet" data-val="${onglet}">${esc(action)}</button>
   </div>`;
 
-// Relève les avis, et ne redessine les enveloppes et les bandeaux que si quelque chose a changé.
+// Relève les avis, et ne redessine les enveloppes, les bandeaux et la pastille que si quelque chose a changé.
 async function rafraichirAvis() {
   if (!etat.membre || !etat.api || etat.affiche) return;
   let avis;
@@ -808,6 +808,8 @@ async function rafraichirAvis() {
   const zoneBandeaux = document.getElementById('zone-bandeaux');
   if (zoneEnveloppes) zoneEnveloppes.innerHTML = enveloppes(avis);
   if (zoneBandeaux) zoneBandeaux.innerHTML = bandeaux(avis);
+  const zoneOnglets = document.getElementById('zone-onglets');
+  if (zoneOnglets) zoneOnglets.innerHTML = navigation(avis);
 }
 
 // Relevé toutes les 60 secondes, et à chaque retour sur l'application (écran rallumé, onglet réaffiché).
@@ -833,12 +835,22 @@ async function ouvrirOnglet(onglet) {
   await rendre();
 }
 
-function navigation() {
+// Barre du bas. L'onglet Questions porte une pastille rouge : le nombre de réponses reçues et non lues.
+function navigation(avis) {
   const liste = [['actus', 'Actualités'], ['offres', 'Offres'], ['questions', 'Questions']];
   if (estEditeur()) liste.push(['publier', 'Publier']);
   if (estAdmin()) liste.push(['membres', 'Personnes']);
+  const reponses = avis?.reponsesNouvelles ?? 0;
   return liste
-    .map(([id, libelle]) => `<button data-action="onglet" data-val="${id}" ${etat.onglet === id ? 'aria-current="page"' : ''}>${libelle}</button>`)
+    .map(([id, libelle]) => {
+      const courant = etat.onglet === id ? 'aria-current="page"' : '';
+      if (id === 'questions' && reponses) {
+        const pluriel = reponses > 1 ? 's' : '';
+        const accessible = `${libelle}, ${reponses} nouvelle${pluriel} réponse${pluriel}`;
+        return `<button data-action="onglet" data-val="${id}" ${courant} aria-label="${esc(accessible)}"><span class="avec-pastille">${libelle}<span class="pastille-rouge" aria-hidden="true">${reponses}</span></span></button>`;
+      }
+      return `<button data-action="onglet" data-val="${id}" ${courant}>${libelle}</button>`;
+    })
     .join('');
 }
 
@@ -1057,26 +1069,41 @@ function blocPiece(q, url) {
     </div>`;
 }
 
-// Mes questions : chaque question forme un bloc. Sa réponse apparaît dans un bloc bleu, distinct, ou la mention « En attente ».
+// Mes questions : chaque question forme un bloc. Son état est en tête de carte, en couleur forte : en attente, répondue,
+// ou traitée sans réponse écrite. La réponse apparaît dans un bloc bleu, distinct de la question.
+const ICONE_EN_ATTENTE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const ICONE_REPONDUE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8 12.5l2.7 2.7L16 9.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 function carteMaQuestion(q, url) {
-  let suite;
-  if (q.reponse) suite = blocReponse(q.reponse, `Réponse de ${q.reponse.repondant}`, estNouvelle(q.reponse.cree_le, etat.vuAvant.reponses));
-  else if (q.traitee) suite = '<p class="reponse-prise">Traitée par la personne désignée, sans réponse écrite.</p>';
-  else suite = '<p class="attente">En attente de réponse</p>';
+  let statut;
+  if (q.reponse) statut = `<p class="question-statut repondue">${ICONE_REPONDUE}Répondue</p>`;
+  else if (q.traitee) statut = '<p class="question-statut traitee">Traitée par la personne désignée, sans réponse écrite</p>';
+  else statut = `<p class="question-statut attente">${ICONE_EN_ATTENTE}En attente de réponse</p>`;
+  const suite = q.reponse ? blocReponseAuteur(q.reponse, estNouvelle(q.reponse.cree_le, etat.vuAvant.reponses)) : '';
   return `
     <article class="carte question-carte">
+      ${statut}
       <div class="question">
-        <p class="etiquette">Votre question · ${esc(SUJETS[q.sujet] ?? q.sujet)} · ${esc(dateHeure(q.cree_le))}</p>
+        <p class="sujet-question">${esc(SUJETS[q.sujet] ?? q.sujet)} · ${esc(dateHeure(q.cree_le))}</p>
         <p class="texte">${paragraphe(q.question)}</p>
         ${blocPiece(q, url)}
       </div>
       ${suite}
       <div class="actions question-actions">
         ${q.reponse ? '<p class="meta">La réponse reçue part avec la question.</p>' : ''}
-        <button class="btn petit danger" data-action="supprimer-ma-question" data-id="${esc(q.id)}">Supprimer</button>
+        <button class="btn bouton-supprimer" data-action="supprimer-ma-question" data-id="${esc(q.id)}">Supprimer la question</button>
       </div>
     </article>`;
 }
+
+// La réponse, dans « Mes questions » : un bloc bleu avec le nom de la personne qui a répondu, puis la date.
+// « Nouvelle » signale une réponse arrivée depuis la dernière visite.
+const blocReponseAuteur = (r, nouvelle = false) => `
+  <div class="reponse reponse-auteur">
+    <p class="titre-reponse">Réponse de ${esc(r.repondant)}${nouvelle ? '<span class="nouveau">Nouvelle</span>' : ''}</p>
+    <p class="date-reponse">${esc(dateHeure(r.cree_le))}</p>
+    <p class="texte">${paragraphe(r.texte)}</p>
+  </div>`;
 
 // Une réponse affichée : seulement à son auteur et à la personne qui a répondu. Elle se distingue de la question
 // par sa couleur, son filet bleu et son titre ; « Nouvelle » signale une réponse arrivée depuis la dernière visite.

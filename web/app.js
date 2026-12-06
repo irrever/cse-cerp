@@ -764,7 +764,7 @@ async function rendre() {
     <header class="entete no-print">
       <div class="entete-actions">
         <div class="entete-gauche"><div id="zone-enveloppes">${enveloppes(avis)}</div>${outilGauche()}</div>
-        <div class="entete-droite">${outilDroite()}<button class="btn petit secondaire" data-action="deconnexion">Quitter</button></div>
+        <div class="entete-droite"><button class="btn petit secondaire" data-action="deconnexion">Quitter</button>${outilDroite()}</div>
       </div>
       <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="236" height="192">
       <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
@@ -1026,7 +1026,7 @@ function boutonOnglet(id, libelle, nombre, accessible) {
   return `<button data-action="onglet" data-val="${id}" ${courant} aria-label="${esc(accessible)}"><span class="avec-pastille">${libelle}<span class="pastille-rouge" aria-hidden="true">${nombre}</span></span></button>`;
 }
 
-// Outils des administrateurs et des élus éditeurs, en haut de l'écran : Salariés à côté de l'enveloppe, Publier à côté de « Quitter ».
+// Outils des administrateurs et des élus éditeurs, en haut de l'écran : Salariés sous l’enveloppe, Publier sous « Quitter ».
 function outilGauche() {
   return estAdmin() ? boutonOutil('membres', 'Salariés') : '';
 }

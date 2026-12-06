@@ -211,15 +211,16 @@ details[open] > summary::after { transform: rotate(-135deg); }
 /* Questions : enveloppe de l’en-tête (personnes désignées), réponses reçues ; actions dans les coins de l’en-tête */
 .entete-actions {
   position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 10px; right: 12px;
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: flex-start; justify-content: space-between;
 }
-.entete-gauche { display: flex; gap: 6px; }
-.entete-droite { display: flex; align-items: center; gap: 6px; }
+.entete-gauche { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.entete-droite { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 /* Mêmes hauteurs que l'enveloppe, à gauche comme à droite */
-.entete-actions .btn.petit { min-height: 46px; font-size: 15px; }
-/* Salariés et Publier, en haut : fond bleu pour bien les voir ; l'écran ouvert a en plus un contour blanc */
-.entete-actions .outil-entete { background: var(--bleu); color: #fff; border-color: var(--bleu); }
-.entete-actions .outil-entete[aria-current="page"] { box-shadow: inset 0 0 0 3px #fff; }
+.entete-actions .btn.petit { min-height: 46px; font-size: 15px; background: var(--bleu); color: #fff; border-color: var(--bleu); }
+/* Les quatre boutons de l’en-tête sont bleus. L’écran ouvert (Salariés, Publier, enveloppe) garde un contour blanc à l’intérieur */
+.entete-actions .enveloppe { background: var(--bleu); color: #fff; }
+.entete-actions .outil-entete[aria-current="page"],
+.entete-actions .enveloppe[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #fff; }
 .enveloppe {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 46px; height: 46px; padding: 0; border: 0; border-radius: 12px;
@@ -233,8 +234,8 @@ details[open] > summary::after { transform: rotate(-135deg); }
   font-size: 13px; font-weight: 700; line-height: 22px; text-align: center;
 }
 .enveloppe[aria-pressed="true"] .compteur { background: var(--rouge); color: #fff; }
-/* Avis : enveloppes du haut (réponse reçue, boîte des personnes désignées) */
-#zone-enveloppes { display: contents; }
+/* Avis : enveloppes du haut, à gauche (réponse reçue, boîte des personnes désignées). L’emplacement reste réservé sans enveloppe, pour que Salariés garde sa place. */
+#zone-enveloppes { display: flex; gap: 6px; min-height: 46px; }
 /* Volet d'information : il apparaît en bas, au-dessus de la barre, quand une réponse ou une question arrive, puis se
    referme seul ou à la demande. Il ne bloque pas l'écran : seuls ses boutons répondent. */
 #zone-volet {

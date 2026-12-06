@@ -18,7 +18,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 
 - Chaque personne figurant sur la liste du personnel crée son compte elle-même : nom, prénom, et un code personnel à 6 chiffres qu'elle choisit.
 - L'affiche d'inscription, affichée au travail, contient un QR code qui ne porte aucun code : il ouvre la page de création de compte.
-- Pour une personne ajoutée, l'administrateur affiche un QR code personnel, à envoyer ou à faire scanner. Il contient le nom et le prénom, pas le code.
+- Le même QR code se trouve dans « Personnes » : l'administrateur l'envoie à une personne qui n'a pas encore créé son compte, ou le lui fait scanner.
 - La connexion se fait ensuite avec nom, prénom et code personnel. Un compte par personne.
 - Réinitialisation par un administrateur : le compte et la désignation pour les questions sont supprimés, et la personne recrée son compte.
 
@@ -67,7 +67,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 ## Points à connaître
 
 - Le domaine technique des comptes (`cse.invalid`) doit être identique dans `web/config.js` (`domaineEmail`) et dans les fonctions `inscrire` et `admin-membres`. Aucun courriel n'est envoyé à ce domaine.
-- Le QR code personnel contient le nom et le prénom. Il ne donne accès à rien sans le code que la personne choisit, mais quiconque le reçoit peut créer le compte avant elle : à envoyer seulement à la personne concernée, ou à faire scanner en face à face.
+- Le QR code est général et ne contient aucun code. Quiconque le scanne peut créer le compte d'une personne figurant sur la liste, tant qu'elle ne l'a pas encore fait. Il est affiché une semaine au travail, puis retiré ; il reste disponible dans « Personnes ».
 - Premier à s'inscrire : une personne qui connaît le nom et le prénom d'un collègue peut créer son compte avant lui. La protection repose sur la liste et sur l'affichage au travail. En cas d'erreur, un administrateur réinitialise le compte. La liste indique « Créé » ou « Pas encore créé ».
 - Homonymes : deux personnes portant le même nom et le même prénom ne peuvent pas être distinguées.
 - Une réinitialisation supprime aussi la désignation pour recevoir les questions.

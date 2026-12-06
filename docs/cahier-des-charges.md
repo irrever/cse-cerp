@@ -19,7 +19,7 @@ Une personne désignée reçoit les questions du personnel. Un administrateur la
 - Toute personne figurant sur la liste du personnel crée elle-même son compte. Il n'y a ni carte, ni identifiant, ni code d'activation.
 - La seule condition est de figurer sur la liste, ajoutée par un administrateur. Un nom absent de la liste ne peut pas créer de compte.
 - L'affiche d'inscription, affichée au travail, contient un QR code qui ouvre la page de création de compte. Ce QR code ne porte aucun code.
-- Pour une personne ajoutée, l'administrateur affiche un QR code personnel, à envoyer ou à faire scanner. Il contient le nom et le prénom, qui sont alors déjà remplis à l'écran.
+- Le même QR code se trouve dans « Personnes » : l'administrateur l'envoie à une personne qui n'a pas encore créé son compte, ou le lui fait faire scanner.
 - La création demande le nom, le prénom et un code personnel à 6 chiffres, choisi par la personne. Le code n'est jamais affiché ni enregistré en clair.
 - La connexion se fait ensuite avec le nom, le prénom et le code personnel.
 - Un compte par personne. Une personne qui a déjà un compte, ou qui ne figure pas sur la liste, reçoit le même message de refus. La réponse ne révèle ni la présence sur la liste, ni l'existence d'un compte.
@@ -29,7 +29,7 @@ Une personne désignée reçoit les questions du personnel. Un administrateur la
 
 ## 4. Gestion des personnes
 
-- Ajout d'une personne, avec son rôle. L'application affiche aussitôt son QR code personnel, à envoyer ou à faire scanner.
+- Ajout d'une personne, avec son rôle. Le QR code d'inscription, commun à tous, reste affiché dans « Personnes ».
 - Ajout par liste au format `NOM;Prénom`, 100 personnes au maximum par envoi. Les intérimaires et CDD suivent la même procédure.
 - Chaque personne est marquée « Pas encore créé » ou « Créé ».
 - Réinitialisation : supprime le compte et la désignation pour recevoir les questions. La personne recrée son compte avec le QR code.
@@ -80,7 +80,7 @@ Une personne désignée reçoit les questions du personnel. Un administrateur la
 - Comptes Supabase et domaine, au nom du CSE.
 - Charte de publication, rédigée par le CSE.
 - Création de compte : faut-il qu'un administrateur valide chaque inscription ? C'est plus sûr, mais plus lourd pour les administrateurs.
-- Premier à s'inscrire : une personne qui connaît le nom d'un collègue peut créer son compte avant lui. Les parades prévues sont l'affichage au travail, l'envoi du QR code personnel à la seule personne concernée, et la réinitialisation. Un jeton à usage unique, remis en main propre, serait plus solide : non retenu pour la version 1.
+- Premier à s'inscrire : une personne qui connaît le nom d'un collègue peut créer son compte avant lui. La réinitialisation permet de corriger ensuite. Un jeton à usage unique serait plus solide : point à trancher.
 - Liste des personnes désignées pour recevoir les questions : faut-il l'afficher aux salariés, pour la transparence ?
 - Sujets des questions : à valider.
 - Connexion sur iPhone : l'application installée et Safari ont en général des mémoires séparées. À vérifier sur un appareil réel.

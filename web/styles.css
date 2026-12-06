@@ -142,6 +142,10 @@ th { font-size: 13px; color: var(--gris); background: #f7f9fc; }
 .entreprise { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .02em; }
 .entete .entreprise { font-size: 13px; font-weight: 500; opacity: .85; }
 
+.qr-personnes { width: min(60vw, 220px); margin: 0 auto 12px; }
+.qr-personnes svg { display: block; width: 100%; height: auto; }
+.adresse { font-size: 13px; color: var(--gris); word-break: break-all; text-align: center; }
+
 @media print {
   .no-print { display: none !important; }
   html, body { background: #fff; }

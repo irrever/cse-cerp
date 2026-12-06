@@ -13,7 +13,7 @@ const REFUS_INSCRIPTION = 'Inscription impossible : vérifiez votre nom et votre
 const app = document.getElementById('app');
 const etat = {
   api: null, membre: null, ecran: 'connexion', onglet: 'actus', filtre: '',
-  affiche: false, invitation: null, preremplissage: null, edition: null, flash: null, cache: {}, membres: [],
+  affiche: false, edition: null, flash: null, cache: {}, membres: [],
 };
 
 // ---------- utilitaires ----------
@@ -497,17 +497,10 @@ const VUES = {
 async function rendre() {
   if (!etat.membre) {
     app.innerHTML = etat.ecran === 'inscription' ? vueInscription() : vueConnexion();
-    if (etat.ecran === 'inscription' && etat.preremplissage) {
-      const formulaire = app.querySelector('form[data-form="inscription"]');
-      formulaire.elements.namedItem('nom').value = etat.preremplissage.nom;
-      formulaire.elements.namedItem('prenom').value = etat.preremplissage.prenom;
-    }
     return;
   }
   if (etat.affiche && !estAdmin()) etat.affiche = false;
   if (etat.affiche) { app.innerHTML = vueAffiche(); return; }
-  if (etat.invitation && !estAdmin()) etat.invitation = null;
-  if (etat.invitation) { app.innerHTML = vueInvitation(); return; }
   if ((etat.onglet === 'publier' && !estEditeur()) || (etat.onglet === 'membres' && !estAdmin())) {
     etat.onglet = 'actus';
   }
@@ -758,9 +751,16 @@ async function vueMembres() {
   const sansCompte = etat.membres.filter((m) => !m.inscrit).length;
   return `
   <section class="bloc">
-    <h2>Affiche d’inscription</h2>
-    <p class="meta">Affichez ce QR code au travail. Chacun le scanne, indique son nom et son prénom, puis choisit son code personnel. Aucun identifiant ni code n’est imprimé.</p>
-    <div class="actions"><button class="btn" data-action="ouvrir-affiche">Afficher le QR code</button></div>
+    <h2>QR code d’inscription</h2>
+    <p class="meta">Ce QR code est le même pour tout le monde. Il ouvre la création de compte : nom, prénom, code personnel. Pour une personne qui n’a pas encore créé son compte, envoyez-lui ce lien ou faites-lui scanner ce code.</p>
+    <div class="qr-personnes">${qrInscription(lienInscription())}</div>
+    <div class="actions">
+      ${typeof navigator.share === 'function' ? '<button class="btn" data-action="partager-lien">Envoyer le lien</button>' : ''}
+      <button class="btn secondaire" data-action="copier-lien">Copier le lien</button>
+      <button class="btn secondaire" data-action="ouvrir-affiche">Afficher en grand</button>
+    </div>
+    <p id="message-lien" class="message" role="status"></p>
+    <p class="adresse">${esc(lienInscription())}</p>
   </section>
   <section class="bloc">
     <h2>Ajouter une personne</h2>
@@ -768,10 +768,10 @@ async function vueMembres() {
       <label>Nom <input name="nom" required autocapitalize="words"></label>
       <label>Prénom <input name="prenom" required autocapitalize="words"></label>
       <label>Rôle <select name="role">${roles}</select></label>
-      <button class="btn" type="submit">Ajouter et afficher le QR code</button>
+      <button class="btn" type="submit">Ajouter à la liste</button>
       <p class="message" role="alert"></p>
     </form>
-    <p class="meta">Le QR code s’affiche aussitôt : envoyez-le à la personne, ou faites-le scanner directement. Dès qu’elle a créé son compte, la liste indique « Créé ».</p>
+    <p class="meta">Dès qu’elle a créé son compte, la liste indique « Créé ».</p>
   </section>
   <section class="bloc">
     <h2>Ajouter plusieurs personnes (liste)</h2>
@@ -819,7 +819,6 @@ function tableauMembres() {
           <td>
             <div class="actions">
               ${m.inscrit ? `<button class="btn petit secondaire" data-action="reinitialiser" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>Réinitialiser le compte</button>` : ''}
-              ${m.inscrit ? '' : `<button class="btn petit secondaire" data-action="qr-personne" data-id="${esc(m.id)}">QR code</button>`}
               <button class="btn petit secondaire" data-action="statut" data-id="${esc(m.id)}" data-val="${m.actif ? '0' : '1'}" ${soi ? 'disabled' : ''}>${m.actif ? 'Désactiver' : 'Réactiver'}</button>
               <button class="btn petit danger" data-action="supprimer-membre" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>Supprimer</button>
             </div>
@@ -832,8 +831,10 @@ function tableauMembres() {
 
 // ---------- affiche d'inscription (QR code) ----------
 // Le QR code ouvre l'application sur l'écran de création de compte. Il ne contient aucun secret.
+const lienInscription = () => `${location.origin}${location.pathname}#inscription`;
+
 function vueAffiche() {
-  const lien = `${location.origin}${location.pathname}#inscription`;
+  const lien = lienInscription();
   return `
   <section class="affiche">
     <div class="actions no-print">
@@ -854,37 +855,6 @@ function vueAffiche() {
   </section>`;
 }
 
-// ---------- personne ajoutée : QR code à envoyer ou à scanner ----------
-// Lien d'inscription d'une personne : nom et prénom sont déjà remplis. Aucun code n'y figure.
-const lienPersonne = (nom, prenom) => `${location.origin}${location.pathname}#inscription?${new URLSearchParams({ nom, prenom })}`;
-
-function vueInvitation() {
-  const { nom, prenom } = etat.invitation;
-  const lien = lienPersonne(nom, prenom);
-  const partage = typeof navigator.share === 'function'
-    ? '<button class="btn" data-action="partager-invitation">Envoyer le lien</button>'
-    : '';
-  return `
-  <section class="affiche">
-    <div class="actions no-print">
-      ${partage}
-      <button class="btn secondaire" data-action="copier-invitation">Copier le lien</button>
-      <button class="btn secondaire" data-action="fermer-invitation">Retour</button>
-    </div>
-    <p id="message-invitation" class="message no-print" role="status"></p>
-    <p class="entreprise">${esc(CONFIG.entreprise)}</p>
-    <h1>${esc(CONFIG.nomAppli)}</h1>
-    <h2>${esc(prenom)} ${esc(nom)}</h2>
-    <div class="qr-affiche">${qrInscription(lien)}</div>
-    <ol>
-      <li>Scannez ce code avec l’appareil photo du téléphone.</li>
-      <li>Vérifiez le nom et le prénom, déjà indiqués.</li>
-      <li>Choisissez votre code personnel à 6 chiffres.</li>
-    </ol>
-    <p class="adresse">${esc(lien)}</p>
-  </section>`;
-}
-
 async function ajouterUneDepuisFormulaire(fd) {
   const nom = texte(fd.get('nom'));
   const prenom = texte(fd.get('prenom'));
@@ -893,9 +863,9 @@ async function ajouterUneDepuisFormulaire(fd) {
   if (!identifiantDe(nom, prenom)) throw new Error('Nom ou prénom non reconnu.');
   if (!ROLES[role]) throw new Error('Rôle inconnu.');
   const { ajoutes } = await etat.api.ajouter([{ nom, prenom }], role);
-  if (!ajoutes) throw new Error('Cette personne est déjà sur la liste. Utilisez « QR code » dans sa ligne.');
-  etat.invitation = { nom, prenom };
-  await rendre();
+  if (!ajoutes) throw new Error('Cette personne est déjà sur la liste.');
+  flash(`Ajout fait : ${prenom} ${nom}. Son compte se crée avec le QR code de cette page.`);
+  await afficherOnglet();
 }
 
 // QR code généré dans le navigateur : aucun service externe n'est sollicité.
@@ -1020,7 +990,6 @@ document.addEventListener('click', async (ev) => {
   try {
     switch (action) {
       case 'voir-inscription':
-        etat.preremplissage = null;
         etat.ecran = 'inscription';
         await rendre();
         break;
@@ -1034,45 +1003,32 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
-        Object.assign(etat, { membre: null, ecran: 'connexion', affiche: false, invitation: null, preremplissage: null, edition: null, flash: null });
+        Object.assign(etat, { membre: null, ecran: 'connexion', affiche: false, edition: null, flash: null });
         await rendre();
         break;
-      case 'qr-personne': {
-        const personne = etat.membres.find((x) => x.id === id);
-        if (!personne) throw new Error('Personne introuvable : actualisez la liste.');
-        etat.invitation = { nom: personne.nom, prenom: personne.prenom };
-        await rendre();
-        break;
-      }
-      case 'partager-invitation': {
+      case 'partager-lien': {
+        const zone = document.getElementById('message-lien');
         try {
           await navigator.share({
             title: CONFIG.nomAppli,
             text: `Créez votre compte ${CONFIG.nomAppli} (${CONFIG.entreprise}).`,
-            url: lienPersonne(etat.invitation.nom, etat.invitation.prenom),
+            url: lienInscription(),
           });
         } catch (e) {
-          if (e.name !== 'AbortError') {
-            const zone = document.getElementById('message-invitation');
-            if (zone) zone.textContent = 'Envoi impossible : copiez le lien.';
-          }
+          if (e.name !== 'AbortError' && zone) zone.textContent = 'Envoi impossible : copiez le lien.';
         }
         break;
       }
-      case 'copier-invitation': {
-        const zone = document.getElementById('message-invitation');
+      case 'copier-lien': {
+        const zone = document.getElementById('message-lien');
         try {
-          await navigator.clipboard.writeText(lienPersonne(etat.invitation.nom, etat.invitation.prenom));
+          await navigator.clipboard.writeText(lienInscription());
           if (zone) zone.textContent = 'Lien copié.';
         } catch (_) {
-          if (zone) zone.textContent = 'Copie impossible : sélectionnez le lien en bas de l’écran.';
+          if (zone) zone.textContent = 'Copie impossible : sélectionnez le lien sous le QR code.';
         }
         break;
       }
-      case 'fermer-invitation':
-        etat.invitation = null;
-        await rendre();
-        break;
       case 'ouvrir-affiche':
         etat.affiche = true;
         await rendre();
@@ -1189,11 +1145,9 @@ document.addEventListener('input', (ev) => {
 // Le QR code ouvre l'application avec « #inscription » : l'écran de création de compte s'affiche.
 // Ce lien ne contient aucun secret ; il est nettoyé dès la lecture.
 function lireLienInscription() {
-  const h = location.hash;
-  if (h !== '#inscription' && !h.startsWith('#inscription?')) return null;
-  const parametres = new URLSearchParams(h.includes('?') ? h.slice(h.indexOf('?') + 1) : '');
+  if (location.hash !== '#inscription') return false;
   try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { /* adresse non modifiable */ }
-  return { nom: parametres.get('nom') ?? '', prenom: parametres.get('prenom') ?? '' };
+  return true;
 }
 
 // ---------- démarrage ----------
@@ -1203,7 +1157,7 @@ async function demarrer() {
   etat.membre = await etat.api.session();
   if (lien) {
     if (etat.membre) flash('Vous avez déjà un compte sur ce téléphone : c’est terminé, vous êtes connecté.');
-    else { etat.ecran = 'inscription'; etat.preremplissage = lien; }
+    else etat.ecran = 'inscription';
   }
   await rendre();
   if ('serviceWorker' in navigator) {

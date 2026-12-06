@@ -6,16 +6,44 @@ export const CONFIG = {
   supabaseUrl: '',                 // ex. 'https://xxxxxxxx.supabase.co'
   supabaseAnonKey: '',             // clé « anon public » du projet (jamais la clé service_role)
   domaineEmail: 'cse.invalid',     // domaine technique des comptes : identique dans la fonction admin-membres
-  // Infos du jour, en haut de l'onglet Actualités. Météo : coordonnées des villes (Open-Meteo) et page Météo-France de chacune.
+  // Infos du jour, en haut de l'onglet Actualités, dans cet ordre : à la une, météo, horoscope.
+  // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.
+  actualites: {
+    libelle: 'franceinfo',
+    lien: 'https://www.franceinfo.fr/',
+    flux: 'https://www.franceinfo.fr/titres.rss',
+    nombre: 3,
+  },
+  // Météo : coordonnées des villes (Open-Meteo) et page Météo-France de chacune.
   meteo: {
     villes: [
       { nom: 'Dijon', latitude: 47.322, longitude: 5.041, lien: 'https://meteofrance.com/previsions-meteo-france/dijon/21000' },
-      { nom: 'Besançon', latitude: 47.238, longitude: 6.024, lien: 'https://meteofrance.com/previsions-meteo-france/besancon/25000' },
-      { nom: 'Auxerre', latitude: 47.797, longitude: 3.570, lien: 'https://meteofrance.com/previsions-meteo-france/auxerre/89000' },
-      { nom: 'Nevers', latitude: 46.990, longitude: 3.160, lien: 'https://meteofrance.com/previsions-meteo-france/nevers/58000' },
-      { nom: 'Chalon-sur-Saône', latitude: 46.781, longitude: 4.853, lien: 'https://meteofrance.com/previsions-meteo-france/chalon-sur-saone/71100' },
+      { nom: 'Beaune', latitude: 47.026, longitude: 4.840, lien: 'https://meteofrance.com/previsions-meteo-france/beaune/21200' },
+      { nom: 'Avallon', latitude: 47.492, longitude: 3.910, lien: 'https://meteofrance.com/previsions-meteo-france/avallon/89200' },
+      { nom: 'Langres', latitude: 47.864, longitude: 5.334, lien: 'https://meteofrance.com/previsions-meteo-france/langres/52200' },
+      { nom: 'Chaumont', latitude: 48.110, longitude: 5.139, lien: 'https://meteofrance.com/previsions-meteo-france/chaumont/52000' },
+      { nom: 'Dole', latitude: 47.092, longitude: 5.489, lien: 'https://meteofrance.com/previsions-meteo-france/dole/39100' },
+      { nom: 'Châtillon-sur-Seine', latitude: 47.862, longitude: 4.569, lien: 'https://meteofrance.com/previsions-meteo-france/chatillon-sur-seine/21400' },
     ],
   },
-  // Horoscope : lien vers un site extérieur, qui s'ouvre dans un nouvel onglet.
-  horoscope: { libelle: '20 Minutes', lien: 'https://www.20minutes.fr/horoscope/' },
+  // Horoscope : horoscope.fr ne publie pas de flux. L'application ne montre que des liens vers les pages du jour,
+  // qui s'ouvrent dans un nouvel onglet ; aucun texte d'horoscope n'est copié.
+  horoscope: {
+    libelle: 'horoscope.fr',
+    lien: 'https://www.horoscope.fr/horoscopes/aujourdhui',
+    signes: [
+      { nom: 'Bélier', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/belier' },
+      { nom: 'Taureau', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/taureau' },
+      { nom: 'Gémeaux', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/gemeaux' },
+      { nom: 'Cancer', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/cancer' },
+      { nom: 'Lion', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/lion' },
+      { nom: 'Vierge', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/vierge' },
+      { nom: 'Balance', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/balance' },
+      { nom: 'Scorpion', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/scorpion' },
+      { nom: 'Sagittaire', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/sagittaire' },
+      { nom: 'Capricorne', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/capricorne' },
+      { nom: 'Verseau', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/verseau' },
+      { nom: 'Poissons', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/poissons' },
+    ],
+  },
 };

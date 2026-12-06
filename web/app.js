@@ -921,7 +921,7 @@ async function afficherOnglet() {
   zone.innerHTML = `${notice}<p class="muet">Chargement…</p>`;
   try {
     zone.innerHTML = notice + (await VUES[etat.onglet]());
-    if (etat.onglet === 'actus') actualiserMeteo();
+    if (etat.onglet === 'actus') actualiserInfos();
   } catch (e) {
     zone.innerHTML = `${notice}<p class="erreur">${esc(e.message)}</p>`;
   }
@@ -1012,6 +1012,7 @@ async function chargerMeteo() {
     nom: v.nom,
     lien: v.lien,
     temperature: reponses[i].current?.temperature_2m ?? null,
+    code: reponses[i].current?.weather_code ?? null,
     ciel: CIEL[reponses[i].current?.weather_code] ?? '',
     min: reponses[i].daily?.temperature_2m_min?.[0] ?? null,
     max: reponses[i].daily?.temperature_2m_max?.[0] ?? null,
@@ -1042,11 +1043,76 @@ async function mettreAJourMeteo() {
   }
 }
 
+// Icônes de la météo, dessinées en SVG (pas d'image à charger). Elles sont rappelées par leur identifiant.
+const SPRITE_METEO = `
+<svg id="icones-meteo" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="nuage-forme">
+      <circle cx="11" cy="18" r="5.5"/><circle cx="18" cy="14.5" r="7"/><circle cx="24.5" cy="19" r="5"/>
+      <rect x="6" y="18" width="23.5" height="7" rx="3.5"/>
+    </g>
+  </defs>
+  <symbol id="ico-soleil" viewBox="0 0 32 32">
+    <g stroke="#f2a100" stroke-width="2.2" stroke-linecap="round">
+      <line x1="16" y1="2.5" x2="16" y2="5.5"/><line x1="16" y1="26.5" x2="16" y2="29.5"/>
+      <line x1="2.5" y1="16" x2="5.5" y2="16"/><line x1="26.5" y1="16" x2="29.5" y2="16"/>
+      <line x1="6" y1="6" x2="8.1" y2="8.1"/><line x1="23.9" y1="23.9" x2="26" y2="26"/>
+      <line x1="6" y1="26" x2="8.1" y2="23.9"/><line x1="23.9" y1="8.1" x2="26" y2="6"/>
+    </g>
+    <circle cx="16" cy="16" r="6.5" fill="#f2a100"/>
+  </symbol>
+  <symbol id="ico-eclaircies" viewBox="0 0 32 32">
+    <g stroke="#f2a100" stroke-width="2" stroke-linecap="round">
+      <line x1="9" y1="1.5" x2="9" y2="3.5"/><line x1="1.5" y1="9" x2="3.5" y2="9"/>
+      <line x1="3.6" y1="3.6" x2="5" y2="5"/><line x1="14.4" y1="3.6" x2="13" y2="5"/>
+    </g>
+    <circle cx="9" cy="9" r="4.2" fill="#f2a100"/>
+    <use href="#nuage-forme" fill="#b7c3d3" transform="translate(2 4) scale(.9)"/>
+  </symbol>
+  <symbol id="ico-couvert" viewBox="0 0 32 32">
+    <use href="#nuage-forme" fill="#8f9db1" transform="translate(0 2)"/>
+  </symbol>
+  <symbol id="ico-pluie" viewBox="0 0 32 32">
+    <use href="#nuage-forme" fill="#8f9db1" transform="translate(0 -2)"/>
+    <g stroke="#2f6fd0" stroke-width="2" stroke-linecap="round">
+      <line x1="10" y1="24" x2="8.5" y2="28.5"/><line x1="16" y1="24" x2="14.5" y2="28.5"/><line x1="22" y1="24" x2="20.5" y2="28.5"/>
+    </g>
+  </symbol>
+  <symbol id="ico-neige" viewBox="0 0 32 32">
+    <use href="#nuage-forme" fill="#8f9db1" transform="translate(0 -2)"/>
+    <g fill="#5d9be0"><circle cx="10" cy="27" r="1.7"/><circle cx="16" cy="27.5" r="1.7"/><circle cx="22" cy="27" r="1.7"/></g>
+  </symbol>
+  <symbol id="ico-brouillard" viewBox="0 0 32 32">
+    <g stroke="#8f9db1" stroke-width="2.4" stroke-linecap="round">
+      <line x1="5" y1="11" x2="27" y2="11"/><line x1="3" y1="16" x2="25" y2="16"/>
+      <line x1="7" y1="21" x2="29" y2="21"/><line x1="4" y1="26" x2="23" y2="26"/>
+    </g>
+  </symbol>
+  <symbol id="ico-orage" viewBox="0 0 32 32">
+    <use href="#nuage-forme" fill="#6f7d92" transform="translate(0 -2)"/>
+    <path d="M17 20 L13 26 H17 L15 31 L21 23 H17 Z" fill="#f2a100"/>
+  </symbol>
+</svg>`;
+
+// Icône selon le code météo (WMO) : elle suit le libellé du ciel.
+function iconeCiel(code) {
+  if (code === 0) return 'soleil';
+  if (code === 1 || code === 2) return 'eclaircies';
+  if (code === 3) return 'couvert';
+  if (code === 45 || code === 48) return 'brouillard';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'pluie';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'neige';
+  if (code >= 95) return 'orage';
+  return 'couvert';
+}
+
 function dessinerMeteo() {
   const zone = document.getElementById('meteo-villes');
   if (!zone) return;
+  const maj = document.getElementById('meteo-maj');
   const donnees = lireMeteo();
   if (!donnees) {
+    if (maj) maj.textContent = '';
     const liens = CONFIG.meteo.villes
       .map((v) => `<a href="${esc(v.lien)}" target="_blank" rel="noopener noreferrer">${esc(v.nom)}</a>`)
       .join(' · ');
@@ -1055,34 +1121,177 @@ function dessinerMeteo() {
   }
   const heure = new Date(donnees.quand).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const perimee = Date.now() - donnees.quand > METEO_DELAI;
-  zone.innerHTML = `
-    <ul class="meteo-liste">
-      ${donnees.villes.map((v) => `
+  if (maj) maj.textContent = perimee ? `Mise à jour impossible : dernières données à ${heure}` : `Mise à jour à ${heure}`;
+  // Une seule échelle pour toutes les villes : les barres se comparent d'une ligne à l'autre.
+  const valeurs = donnees.villes.flatMap((v) => [v.min, v.max, v.temperature]).filter((x) => x != null);
+  const bas = valeurs.length ? Math.min(...valeurs) : 0;
+  const echelle = Math.max((valeurs.length ? Math.max(...valeurs) : 1) - bas, 1);
+  const pos = (x) => Math.min(100, Math.max(0, ((x - bas) / echelle) * 100));
+  const ligne = (v) => {
+    const avecPlage = v.temperature != null && v.min != null && v.max != null;
+    const gauche = avecPlage ? pos(v.min) : 0;
+    const largeur = avecPlage ? pos(v.max) - gauche : 0;
+    const plage = avecPlage
+      ? `<span class="plage">
+            <span class="piste"><span class="barre" style="left:${gauche.toFixed(1)}%;width:${largeur.toFixed(1)}%"></span><span class="repere" style="left:${pos(v.temperature).toFixed(1)}%"></span></span>
+            <span class="bornes"><span>${Math.round(v.min)} °</span><span>${Math.round(v.max)} °</span></span>
+          </span>`
+      : '';
+    return `
       <li>
         <a class="meteo-ligne" href="${esc(v.lien)}" target="_blank" rel="noopener noreferrer">
-          <span class="meteo-ville">${esc(v.nom)}</span>
-          <span class="meteo-temp">${v.temperature == null ? '–' : `${Math.round(v.temperature)} °C`}</span>
-          <span class="meteo-detail">${esc(capitaliser(v.ciel))}${v.min == null ? '' : ` · min ${Math.round(v.min)} °C, max ${Math.round(v.max)} °C`}</span>
+          <svg class="ico" aria-hidden="true"><use href="#ico-${iconeCiel(v.code)}"/></svg>
+          <span class="ville"><strong>${esc(v.nom)}</strong><span>${esc(capitaliser(v.ciel))}</span></span>
+          <span class="temp">${v.temperature == null ? '–' : `${Math.round(v.temperature)} °C`}</span>
+          ${plage}
+        </a>
+      </li>`;
+  };
+  zone.innerHTML = `${SPRITE_METEO}<ul class="meteo-liste">${donnees.villes.map(ligne).join('')}</ul>`;
+}
+
+// Illustration du ciel de nuit, pour la carte de l'horoscope (dessinée, sans photo).
+const ILLUSTRATION_CIEL = `
+<svg class="illustration" viewBox="0 0 330 150" role="img" aria-label="Illustration : ciel de nuit">
+  <defs>
+    <linearGradient id="ciel-nuit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f3a5f"/>
+      <stop offset="1" stop-color="#4a3f8c"/>
+    </linearGradient>
+    <mask id="croissant"><rect width="330" height="150" fill="#fff"/><circle cx="272" cy="34" r="20" fill="#000"/></mask>
+  </defs>
+  <rect width="330" height="150" rx="10" fill="url(#ciel-nuit)"/>
+  <g fill="#fff">
+    <circle cx="30" cy="28" r="1.4" opacity=".9"/><circle cx="72" cy="18" r="1" opacity=".7"/>
+    <circle cx="118" cy="40" r="1.6" opacity=".9"/><circle cx="160" cy="16" r="1.1" opacity=".8"/>
+    <circle cx="201" cy="58" r="1" opacity=".6"/><circle cx="48" cy="92" r="1.2" opacity=".7"/>
+    <circle cx="140" cy="122" r="1" opacity=".6"/><circle cx="300" cy="120" r="1.3" opacity=".8"/>
+    <circle cx="232" cy="118" r="1" opacity=".7"/><circle cx="16" cy="130" r="1" opacity=".6"/>
+    <circle cx="210" cy="136" r="1.2" opacity=".6"/>
+  </g>
+  <circle cx="90" cy="92" r="46" fill="none" stroke="#fff" stroke-opacity=".22" stroke-dasharray="2 4"/>
+  <g fill="#fff" fill-opacity=".6">
+    <circle cx="90" cy="46" r="2.2"/><circle cx="113" cy="52" r="2.2"/><circle cx="130" cy="69" r="2.2"/>
+    <circle cx="136" cy="92" r="2.2"/><circle cx="130" cy="115" r="2.2"/><circle cx="113" cy="132" r="2.2"/>
+    <circle cx="90" cy="138" r="2.2"/><circle cx="67" cy="132" r="2.2"/><circle cx="50" cy="115" r="2.2"/>
+    <circle cx="44" cy="92" r="2.2"/><circle cx="50" cy="69" r="2.2"/><circle cx="67" cy="52" r="2.2"/>
+  </g>
+  <circle cx="262" cy="40" r="24" fill="#f7eccf" mask="url(#croissant)"/>
+</svg>`;
+
+// En haut de l'onglet : à la une (titres d'un flux d'information), météo de la région, horoscope (liens vers le site).
+function blocInfosDuJour() {
+  const { horoscope, actualites } = CONFIG;
+  return `
+  <section class="carte actus-du-jour" aria-labelledby="titre-actus-du-jour">
+    <h2 id="titre-actus-du-jour">À la une</h2>
+    <div id="actus-du-jour"><p class="muet">Chargement des titres…</p></div>
+    <p class="meta">Titres : <a href="${esc(actualites.lien)}" target="_blank" rel="noopener noreferrer">${esc(actualites.libelle)}</a>, un site extérieur. Un clic ouvre l’article sur son site.</p>
+  </section>
+  <section class="carte meteo" aria-labelledby="titre-meteo">
+    <div class="meteo-entete"><h2 id="titre-meteo">Météo de la région</h2><span class="meta" id="meteo-maj"></span></div>
+    <p class="meta legende">Barre : températures mini et maxi du jour. Point : température actuelle.</p>
+    <div id="meteo-villes"><p class="muet">Chargement de la météo…</p></div>
+    <p class="meta">Données : <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Un clic sur une ville ouvre sa page Météo-France.</p>
+  </section>
+  <section class="carte horoscope" aria-labelledby="titre-horoscope">
+    ${ILLUSTRATION_CIEL}
+    <h2 id="titre-horoscope">Horoscope du jour</h2>
+    <p class="meta">Chaque signe est publié par ${esc(horoscope.libelle)}, un site extérieur qui s’ouvre dans un nouvel onglet.</p>
+    <div class="signes">${horoscope.signes.map((s) => `<a class="signe" href="${esc(s.lien)}" target="_blank" rel="noopener noreferrer">${esc(s.nom)}</a>`).join('')}</div>
+    <a class="btn" href="${esc(horoscope.lien)}" target="_blank" rel="noopener noreferrer">Tous les horoscopes du jour</a>
+  </section>`;
+}
+
+// À la une : quelques titres d'un flux d'information public, chacun relié à son article. Une demande par heure au plus ;
+// les derniers titres restent sur l'appareil, et en cas d'échec on ne réessaie pas avant 30 minutes.
+const ACTUS_DELAI = 60 * 60 * 1000;
+const CLE_ACTUS = 'espace-cse-actus-du-jour';
+let actus = null; // { quand, items: [{ titre, resume, lien, image }] }
+let actusEchecLe = 0;
+let actusEnCours = null; // la demande en cours : deux passages rapprochés sur l'onglet n'en lancent pas deux
+
+function lireActus() {
+  if (actus) return actus;
+  try { actus = JSON.parse(localStorage.getItem(CLE_ACTUS) ?? 'null'); } catch (_) { actus = null; }
+  return actus;
+}
+
+// Texte d'une balise du flux, sans le balisage HTML qui pourrait s'y trouver.
+const texteFlux = (el, balise) => (el.getElementsByTagName(balise)[0]?.textContent ?? '').replace(/<[^>]*>/g, '').trim();
+
+async function chargerActus() {
+  const { flux, nombre } = CONFIG.actualites;
+  const rep = await fetch(flux, { referrerPolicy: 'no-referrer' });
+  if (!rep.ok) throw new Error(`actualités : réponse ${rep.status}`);
+  const xml = new DOMParser().parseFromString(await rep.text(), 'application/xml');
+  if (xml.getElementsByTagName('parsererror').length) throw new Error('actualités : flux illisible');
+  const items = [...xml.getElementsByTagName('item')].slice(0, nombre).map((it) => {
+    const enclosure = it.getElementsByTagName('enclosure')[0];
+    const image = enclosure && (enclosure.getAttribute('type') || '').startsWith('image/') ? enclosure.getAttribute('url') : '';
+    return {
+      titre: texteFlux(it, 'title'),
+      resume: texteFlux(it, 'description'),
+      lien: texteFlux(it, 'link'),
+      image: /^https:\/\//.test(image || '') ? image : '',
+    };
+  }).filter((a) => a.titre && /^https:\/\//.test(a.lien));
+  if (!items.length) throw new Error('actualités : aucun titre');
+  return items;
+}
+
+async function mettreAJourActus() {
+  const actuelle = lireActus();
+  const age = actuelle ? Date.now() - actuelle.quand : Infinity;
+  if (age > ACTUS_DELAI && Date.now() - actusEchecLe > METEO_ATTENTE_APRES_ECHEC) {
+    try {
+      actus = { quand: Date.now(), items: await chargerActus() };
+      actusEchecLe = 0;
+      try { localStorage.setItem(CLE_ACTUS, JSON.stringify(actus)); } catch (_) { /* stockage indisponible : gardé en mémoire */ }
+    } catch (_) {
+      actusEchecLe = Date.now(); // hors connexion, ou flux indisponible
+    }
+  }
+}
+
+async function actualiserActus() {
+  if (!actusEnCours) actusEnCours = mettreAJourActus().finally(() => { actusEnCours = null; });
+  await actusEnCours;
+  dessinerActus();
+}
+
+function dessinerActus() {
+  const zone = document.getElementById('actus-du-jour');
+  if (!zone) return;
+  const { libelle, lien } = CONFIG.actualites;
+  const donnees = lireActus();
+  if (!donnees?.items?.length) {
+    zone.innerHTML = `<p class="meta">Titres indisponibles pour le moment. Les dernières nouvelles sont sur <a href="${esc(lien)}" target="_blank" rel="noopener noreferrer">${esc(libelle)}</a>.</p>`;
+    return;
+  }
+  const perimee = Date.now() - donnees.quand > ACTUS_DELAI;
+  const heure = new Date(donnees.quand).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  zone.innerHTML = `
+    <ul class="actus-liste">
+      ${donnees.items.map((a) => `
+      <li>
+        <a class="actus-ligne" href="${esc(a.lien)}" target="_blank" rel="noopener noreferrer">
+          ${a.image ? `<img class="actus-image" src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+          <strong class="actus-titre">${esc(a.titre)}</strong>
+          ${a.resume ? `<span class="actus-resume">${esc(a.resume)}</span>` : ''}
+          <span class="actus-lien">Lire l’article sur ${esc(libelle)}</span>
         </a>
       </li>`).join('')}
     </ul>
-    <p class="meta">${perimee ? `Mise à jour impossible : dernières données reçues à ${heure}.` : `Mise à jour à ${heure}.`}</p>`;
+    <p class="meta">${perimee ? `Mise à jour impossible : derniers titres reçus à ${heure}.` : `Titres mis à jour à ${heure}.`}</p>`;
+  // Une photo qui ne charge pas disparaît ; le titre et le lien restent.
+  zone.querySelectorAll('img.actus-image').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
 }
 
-// En haut de l'onglet : la météo (remplie juste après l'affichage) et l'horoscope, lien vers un site extérieur.
-function blocInfosDuJour() {
-  const { horoscope } = CONFIG;
-  return `
-  <section class="carte meteo" aria-labelledby="titre-meteo">
-    <h2 id="titre-meteo">Météo de la région</h2>
-    <div id="meteo-villes"><p class="muet">Chargement de la météo…</p></div>
-    <p class="meta">Données : <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Un clic sur une ville ouvre sa page sur Météo-France.</p>
-  </section>
-  <section class="carte horoscope" aria-labelledby="titre-horoscope">
-    <h2 id="titre-horoscope">Horoscope du jour</h2>
-    <p class="meta">Publié par ${esc(horoscope.libelle)}, un site extérieur qui s’ouvre dans un nouvel onglet.</p>
-    <a class="btn" href="${esc(horoscope.lien)}" target="_blank" rel="noopener noreferrer">Voir l’horoscope du jour</a>
-  </section>`;
+// Toute la partie « infos du jour » se met à jour ensemble : à l'ouverture de l'onglet, puis toutes les 10 minutes.
+function actualiserInfos() {
+  actualiserActus();
+  actualiserMeteo();
 }
 
 async function vueActus() {
@@ -1981,7 +2190,7 @@ async function demarrer() {
   await rendre();
   demarrerAvis();
   // La météo se remet à jour pendant que l'onglet Actualités est ouvert ; le contrôle a lieu toutes les 10 minutes.
-  setInterval(() => { if (etat.membre && !etat.affiche && etat.onglet === 'actus') actualiserMeteo(); }, 10 * 60 * 1000);
+  setInterval(() => { if (etat.membre && !etat.affiche && etat.onglet === 'actus') actualiserInfos(); }, 10 * 60 * 1000);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

@@ -106,6 +106,9 @@ input, textarea, select {
   font: inherit; width: 100%; padding: 12px;
   border: 1px solid #c3ccd8; border-radius: 10px; background: #fff; color: inherit;
 }
+/* iPhone : Safari zoome sur tout champ dont la police fait moins de 16 px, et l’écran reste décalé jusqu’à ce qu’on pince.
+   Un champ placé dans un libellé hérite de 15 px : il reste donc au moins à 16 px. */
+input, textarea, select { font-size: max(16px, 1em); }
 textarea { min-height: 96px; resize: vertical; }
 select { width: auto; padding: 8px; }
 .formulaire select { width: 100%; }

@@ -1,5 +1,6 @@
-// Espace CSE : alertes sur le téléphone (Web Push), pour les congés.
-// L’application l’appelle après une demande, une réponse, ou la fermeture d’une période annoncée au personnel.
+// Espace CSE : alertes sur le téléphone (Web Push) : congés, Conseil CSE et articles d’Info CSE.
+// L’application les appelle après une demande de congé, une réponse, la fermeture d’une période annoncée au personnel,
+// une question ou une réponse au Conseil CSE, ou la publication d’un article.
 // Le texte des alertes est générique : aucun nom ni aucune date ne sort vers les services de notification.
 // Chaque alerte ne part qu’une fois : le drapeau (alerte_…_le) est posé avant l’envoi, en une seule écriture.
 // Les clés VAPID privées et la clé « service_role » ne sont lues que côté serveur.
@@ -18,12 +19,18 @@ const reponse = (corps: unknown, statut = 200) =>
     headers: { ...CORS, 'Content-Type': 'application/json' },
   });
 
-const EVENEMENTS = ['demande', 'reponse', 'fermeture'];
+const EVENEMENTS = ['demande', 'reponse', 'fermeture', 'demande_conseil', 'reponse_conseil', 'article'];
 const TEXTES: Record<string, string> = {
   demande: 'Une demande de congé est à valider.',
   reponse: 'Une de vos demandes de congé a reçu une réponse.',
   fermeture: 'Des dates sont fermées aux congés. Ouvrez l’appli pour voir lesquelles.',
+  demande_conseil: 'Une nouvelle demande attend une réponse dans Conseil CSE. Ouvrez l’appli pour la voir.',
+  reponse_conseil: 'Une réponse est arrivée à votre demande dans Conseil CSE. Ouvrez l’appli pour la lire.',
+  article: 'Un nouvel article est publié dans Info CSE. Ouvrez l’appli pour le lire.',
 };
+// Où mène le clic sur l’alerte : les congés ouvrent l’onglet Congés, les autres l’appli.
+const LIEN_CONGES = './#conges';
+const LIEN_APPLI = './';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req: Request) => {
@@ -69,7 +76,7 @@ Deno.serve(async (req: Request) => {
   if (!UUID.test(id)) return reponse({ erreur: 'Identifiant incorrect.' }, 400);
 
   // Envoie le même texte à tous les téléphones de ces personnes. Un abonnement expiré (404 ou 410) est retiré.
-  const envoyerA = async (membres: string[], texte: string): Promise<number> => {
+  const envoyerA = async (membres: string[], texte: string, lien = LIEN_CONGES): Promise<number> => {
     if (membres.length === 0) return 0;
     const { data: abonnements, error } = await admin
       .from('abonnements_push')
@@ -80,7 +87,7 @@ Deno.serve(async (req: Request) => {
     for (const abonnement of abonnements ?? []) {
       let resultat: string;
       try {
-        resultat = await envoyerAlerte(abonnement, { titre: 'Espace CSE', corps: texte, url: './#conges' }, cles);
+        resultat = await envoyerAlerte(abonnement, { titre: 'Espace CSE', corps: texte, url: lien }, cles);
       } catch {
         resultat = 'echec'; // clé d’abonnement illisible : on passe au suivant
       }
@@ -125,7 +132,62 @@ Deno.serve(async (req: Request) => {
         if (error) throw new Error(error.message);
         if (pose && pose.length > 0) envoyees = await envoyerA([conge.membre_id], TEXTES.reponse);
       }
-    } else {
+    } else if (evenement === 'demande_conseil') {
+      // Seule la personne qui a posé la question la signale, une fois, aux personnes désignées pour la recevoir (sauf elle).
+      const { data: demande } = await admin.from('demandes').select('membre_id').eq('id', id).maybeSingle();
+      if (!demande || demande.membre_id !== moi.id) return reponse({ erreur: 'Demande introuvable.' }, 403);
+      const { data: pose, error } = await admin
+        .from('demandes').update({ alerte_le: maintenant })
+        .eq('id', id).is('alerte_le', null).select('id');
+      if (error) throw new Error(error.message);
+      if (pose && pose.length > 0) {
+        const { data: designees, error: erreurDesignees } = await admin
+          .from('destinataires_demandes').select('membre_id').neq('membre_id', moi.id);
+        if (erreurDesignees) throw new Error(erreurDesignees.message);
+        const idsDesignees = (designees ?? []).map((d) => d.membre_id);
+        if (idsDesignees.length > 0) {
+          const { data: actives, error: erreurActives } = await admin
+            .from('membres').select('id').in('id', idsDesignees).eq('actif', true);
+          if (erreurActives) throw new Error(erreurActives.message);
+          envoyees = await envoyerA((actives ?? []).map((m) => m.id), TEXTES.demande_conseil, LIEN_APPLI);
+        }
+      }
+    } else if (evenement === 'reponse_conseil') {
+      // Seule la personne qui a répondu la signale, une fois, à la personne qui avait posé la question.
+      const { data: reponseConseil } = await admin
+        .from('reponses_demandes').select('membre_id').eq('demande_id', id).maybeSingle();
+      if (!reponseConseil || reponseConseil.membre_id !== moi.id) return reponse({ erreur: 'Réponse introuvable.' }, 403);
+      const { data: pose, error } = await admin
+        .from('reponses_demandes').update({ alerte_le: maintenant })
+        .eq('demande_id', id).is('alerte_le', null).select('demande_id');
+      if (error) throw new Error(error.message);
+      if (pose && pose.length > 0) {
+        const { data: demande } = await admin.from('demandes').select('membre_id').eq('id', id).maybeSingle();
+        if (demande) {
+          const { data: auteur, error: erreurAuteur } = await admin
+            .from('membres').select('id').eq('id', demande.membre_id).eq('actif', true).maybeSingle();
+          if (erreurAuteur) throw new Error(erreurAuteur.message);
+          if (auteur) envoyees = await envoyerA([auteur.id], TEXTES.reponse_conseil, LIEN_APPLI);
+        }
+      }
+    } else if (evenement === 'article') {
+      // Seule la personne qui a publié l’article le signale, une fois, à tout le personnel sauf elle.
+      const { data: article } = await admin
+        .from('actualites').select('auteur_user_id, publie').eq('id', id).maybeSingle();
+      if (!article || article.auteur_user_id !== user.id) return reponse({ erreur: 'Article introuvable.' }, 403);
+      if (article.publie) {
+        const { data: pose, error } = await admin
+          .from('actualites').update({ alerte_le: maintenant })
+          .eq('id', id).is('alerte_le', null).select('id');
+        if (error) throw new Error(error.message);
+        if (pose && pose.length > 0) {
+          const { data: personnel, error: erreurPersonnel } = await admin
+            .from('membres').select('id').eq('actif', true).neq('id', moi.id);
+          if (erreurPersonnel) throw new Error(erreurPersonnel.message);
+          envoyees = await envoyerA((personnel ?? []).map((m) => m.id), TEXTES.article, LIEN_APPLI);
+        }
+      }
+    } else if (evenement === 'fermeture') {
       // Fermeture annoncée : seule la personne qui l’a créée la signale, une fois, à tout le personnel sauf elle.
       const { data: periode } = await admin
         .from('periodes_fermees').select('cree_par, prevenir, rouverte_le').eq('id', id).maybeSingle();

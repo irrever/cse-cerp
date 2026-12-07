@@ -827,10 +827,13 @@ function apiSupabase(sb) {
     },
     async enregistrer(table, objet) {
       const { id, ...champs } = objet;
+      // Une nouvelle ligne reçoit son identifiant ici : l’appli peut ainsi la signaler ensuite (alerte sur le téléphone).
+      const idLigne = id ?? crypto.randomUUID();
       const { error } = id
         ? await sb.from(table).update({ ...champs, modifie_le: new Date().toISOString() }).eq('id', id)
-        : await sb.from(table).insert(champs);
+        : await sb.from(table).insert({ id: idLigne, ...champs });
       if (error) throw error;
+      return idLigne;
     },
     async supprimer(table, id) {
       const { error } = await sb.from(table).delete().eq('id', id);
@@ -912,7 +915,10 @@ function apiSupabase(sb) {
     },
     async envoyerDemande(demande, piece) {
       const chemin = piece ? await deposerPiece(piece) : null;
+      // L’identifiant est créé ici : l’appli peut signaler la question ensuite (alerte sur le téléphone).
+      const id = crypto.randomUUID();
       const { error } = await sb.from('demandes').insert({
+        id,
         ...demande,
         ...(chemin ? { piece_jointe: chemin, piece_type: piece.type } : {}),
       });
@@ -921,6 +927,7 @@ function apiSupabase(sb) {
         if (chemin) await sb.storage.from('pieces-jointes').remove([chemin]);
         throw error;
       }
+      return id;
     },
     async changerTraitee(id, traitee) {
       const { error } = await sb.from('demandes').update({ traitee }).eq('id', id);
@@ -2404,7 +2411,9 @@ async function enregistrerContenu(fd, table) {
     objet.media_path = await etat.api.media(await compresserImage(image), table);
   }
 
-  await etat.api.enregistrer(table, objet);
+  const idLigne = await etat.api.enregistrer(table, objet);
+  // Un article publié prévient le personnel sur son téléphone. Le serveur n’envoie qu’une fois par article.
+  if (table === 'actualites' && objet.publie && idLigne) void alerterSansBloquer('article', idLigne);
   etat.edition = null;
   flash(objet.publie ? 'Enregistré et publié.' : 'Enregistré en brouillon.');
   await afficherOnglet();
@@ -2473,6 +2482,7 @@ async function traiter(form) {
       flash('Une autre personne désignée a déjà répondu à cette demande.', 'erreur');
       return rendre();
     }
+    void alerterSansBloquer('reponse_conseil', form.dataset.id);
     flash('Réponse envoyée. Seule la personne qui a posé la demande la voit.');
     return rendre();
   }
@@ -2487,7 +2497,8 @@ async function traiter(form) {
     // Un jour choisi avant minuit, resté dans la liste : on demande de le retirer plutôt que d’envoyer une date passée.
     if (dispoEtat().creneaux.some((c) => c.jour < aujourdhuiIso())) throw new Error('Un des jours choisis est passé : retirez-le de la liste.');
     const piece = await preparerPiece(fd.get('piece'));
-    await etat.api.envoyerDemande({ sujet, question, disponibilites }, piece);
+    const idDemande = await etat.api.envoyerDemande({ sujet, question, disponibilites }, piece);
+    if (idDemande) void alerterSansBloquer('demande_conseil', idDemande); // les personnes désignées sont prévenues, sans contenu
     etat.dispo = null; // le calendrier repart vide pour la question suivante
     flash('Votre demande est envoyée. Les personnes désignées la liront.');
     await afficherOnglet();

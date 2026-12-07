@@ -72,7 +72,7 @@ Les demandes de congé vont aux personnes au statut « Responsable d’exploitat
 - Demande de conseil en cas de litige.
 - Enregistrement de l’appartenance syndicale, ou d’une inscription auprès d’un représentant : donnée sensible, hors version 1. Les demandes passent par le menu « Conseil CSE », sans indication d’organisation.
 - Fiches sur le droit du travail (à décider : version 1 ou version 2).
-- Alertes sur le téléphone pour le Conseil CSE : hors version 1. Les alertes sur le téléphone ne concernent que les congés. Les avis ne s'affichent que dans l'application, relevés toutes les 60 secondes et au retour sur l'application.
+- Les avis ne s'affichent que dans l'application, relevés toutes les 60 secondes et au retour sur l'application.
 - Modification ou retrait d'une réponse déjà envoyée.
 - Échange de plusieurs messages sur une même demande.
 - Validation à deux pour publier (possible en version 2).

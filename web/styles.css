@@ -434,7 +434,10 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .conge-calendrier .cal-jour.conge-dans { background: var(--violet-clair); border-color: var(--violet-clair); }
 .conge-calendrier .cal-jour.conge-ferme { background: repeating-linear-gradient(45deg, #f1f2f5 0 6px, #d9dde5 6px 8px); color: #5b6470; }
 .conge-calendrier .cal-jour[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: #fff; }
-.conge-alertes .meta { margin: 6px 0 10px; }
+/* Bandeau des alertes, en tête d’Info CSE : une carte tant que le téléphone n’est pas abonné, une ligne ensuite */
+.bandeau-alertes { background: var(--violet-clair); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; display: grid; gap: 8px; justify-items: start; }
+.bandeau-alertes p { margin: 0; }
+.bandeau-alertes-ok { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 14px; font-size: 14px; }
 
 /* Onglet Info / météo : à la une, météo de la région, horoscope */
 .actus-du-jour h2, .meteo h2, .horoscope h2 { margin: 2px 0 6px; font-size: 19px; line-height: 1.25; }

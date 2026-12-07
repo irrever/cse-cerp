@@ -12,7 +12,7 @@ cd web
 python3 -m http.server 8080
 ```
 
-Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo Administrateur, Démo Élu éditeur, Démo Salarié. Léa Dupont figure sur la liste sans compte : « Créer mon compte » permet de tester la création. L'onglet Congés se teste avec ces comptes ; les alertes sur le téléphone y sont désactivées.
+Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo Administrateur, Démo Élu éditeur, Démo Salarié. Léa Dupont figure sur la liste sans compte : « Créer mon compte » permet de tester la création. L'onglet Congés se teste avec ces comptes. En démonstration, le bandeau « Alertes sur ce téléphone », en haut d'Info CSE, ne fait qu'expliquer : les alertes ne partent qu'avec le site connecté à Supabase.
 
 ## Principe d'accès
 

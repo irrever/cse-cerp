@@ -1814,12 +1814,13 @@ function actualiserInfos() {
 }
 
 async function vueActus() {
-  const [items, bloc] = await Promise.all([etat.api.lister('actualites'), blocForceOuvriere()]);
+  const [items, bloc, bandeau] = await Promise.all([etat.api.lister('actualites'), blocForceOuvriere(), bandeauAlertes()]);
   // La liste montrée est vue sur cet appareil : le repère avance, et la pastille s'éteint.
   ecrireVuActus(plusRecenteActu(items));
   etat.actusNouvelles = 0;
   const liste = items.length ? await listeActus(items) : '<p class="muet">Aucune actualité pour le moment.</p>';
-  return liste + bloc;
+  // Le bandeau des alertes vient en tête : c'est le premier écran que chacun voit en ouvrant l'appli.
+  return bandeau + liste + bloc;
 }
 
 // Date au format AAAA-MM-JJ, en français ; vide si la date manque ou est mal écrite.
@@ -2675,7 +2676,7 @@ async function vueConges() {
     const libelle = id === 'valider' && aValider ? `${CONGE_RUBRIQUES[id]} (${aValider})` : CONGE_RUBRIQUES[id];
     return `<button type="button" data-action="conges-sous" data-val="${id}"${etat.congesOnglet === id ? ' aria-current="page"' : ''}>${esc(libelle)}</button>`;
   }).join('');
-  return `<nav class="conges-sous" aria-label="Rubriques des congés">${boutons}</nav>${corps}${await blocAlertes()}`;
+  return `<nav class="conges-sous" aria-label="Rubriques des congés">${boutons}</nav>${corps}`;
 }
 
 async function vueDemanderConge() {
@@ -2857,17 +2858,23 @@ async function situationAlertes() {
   return (await reg.pushManager.getSubscription()) ? 'active' : 'inactive';
 }
 
-async function blocAlertes() {
+// Bandeau des alertes, en tête de l’onglet Info CSE : c’est le premier écran que chacun voit. Tant que le téléphone n’est pas
+// abonné, il invite à activer (ou explique l’étape à faire, sur iPhone) ; une fois abonné, il ne prend qu’une ligne.
+const INVITATION_ALERTES = 'Recevez une alerte quand une demande de congé, une question au Conseil ou un article arrive.';
+async function bandeauAlertes() {
   const situation = await situationAlertes().catch(() => 'indisponible');
-  const bouton = {
-    active: '<button class="btn petit secondaire" data-action="alertes-desactiver">Désactiver les alertes</button>',
-    inactive: '<button class="btn petit" data-action="alertes-activer">Activer les alertes</button>',
-  }[situation] ?? '';
+  if (situation === 'active') {
+    return `
+    <div class="bandeau-alertes bandeau-alertes-ok no-print">
+      <span>${esc(TEXTES_ALERTES.active)}</span>
+      <button class="btn petit secondaire" data-action="alertes-desactiver">Désactiver</button>
+    </div>`;
+  }
+  const inviter = situation === 'inactive';
   return `
-    <section class="bloc conge-alertes no-print">
-      <h2>Alertes sur ce téléphone</h2>
-      <p class="meta">${esc(TEXTES_ALERTES[situation])}</p>
-      ${bouton}
+    <section class="bandeau-alertes no-print">
+      <p><strong>Alertes sur ce téléphone.</strong> ${esc(inviter ? INVITATION_ALERTES : TEXTES_ALERTES[situation])}</p>
+      ${inviter ? '<button class="btn petit" data-action="alertes-activer">Activer les alertes</button>' : ''}
     </section>`;
 }
 

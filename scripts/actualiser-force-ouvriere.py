@@ -7,7 +7,7 @@ Usage, depuis la racine du dépôt :
 
 Le titre, le lien et la date viennent du flux RSS du site. La photo est lue sur la page de l'article
 (balise og:image). L'application lit le fichier produit : le navigateur ne peut pas lire le flux lui-même,
-le site n'acceptant pas les appels venus d'une autre adresse. Le workflow de publication le relance toutes les six heures. À la main,
+le site n'acceptant pas les appels venus d'une autre adresse. Le workflow de publication le relance toutes les deux heures. À la main,
 relancer le script, puis publier le dossier web/. Python 3 suffit, sans bibliothèque à installer.
 
 Le flux ne donne pas toujours les articles dans l'ordre de leur date : ils sont donc triés. Parmi les dix plus

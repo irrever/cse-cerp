@@ -1,7 +1,7 @@
 # Publie le dossier web/ sur GitHub Pages (adresse https de l'application).
 # À activer une fois : Settings > Pages > Build and deployment > Source : « GitHub Actions ».
 # Ensuite, chaque envoi sur la branche de travail met la page à jour (ou : Actions > Run workflow).
-# Toutes les six heures, le workflow relève aussi les articles de Force Ouvrière avant de publier.
+# Toutes les deux heures, le workflow relève aussi les articles de Force Ouvrière avant de publier.
 name: Publier l'application sur GitHub Pages
 
 on:
@@ -9,7 +9,7 @@ on:
     branches: [claude/upbeat-franklin-s5geff]
     paths: ['web/**', 'scripts/**', '.github/workflows/pages.yml']
   schedule:
-    - cron: '23 */6 * * *'  # toutes les six heures, à la 23e minute, en heure UTC
+    - cron: '23 */2 * * *'  # toutes les deux heures, à la 23e minute, en heure UTC
   workflow_dispatch:
 
 permissions:

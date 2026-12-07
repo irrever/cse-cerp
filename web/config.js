@@ -6,6 +6,9 @@ export const CONFIG = {
   supabaseUrl: 'https://yaxcialhcsuzoeyacprr.supabase.co', // projet « espace-cse » (Supabase, région West EU, Irlande)
   supabaseAnonKey: 'sb_publishable_BumyiFuNXoY3RrI67ZOSbA_NVSq5BwH', // clé publique (« publishable ») : sans danger dans le navigateur ; jamais la clé secrète ni service_role
   domaineEmail: 'cse.invalid',     // domaine technique des comptes : identique dans la fonction admin-membres
+  // Clé publique des alertes sur le téléphone (VAPID). Vide : les alertes sont désactivées, le reste marche.
+  // Elle est créée une fois par scripts/generer-cles-push.mjs, qui affiche la valeur à coller ici (sans la clé privée).
+  vapidPublicKey: '',
   // Onglet « Info / météo », dans cet ordre : à la une, météo, horoscope.
   // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.
   actualites: {

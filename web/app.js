@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { qrcode } from './vendor/qrcode-generator.js';
 import { proposerInstallation } from './installation.js';
+import * as Conges from './conges.js';
 
 // Espace CSE : application côté navigateur.
 // Deux sources de données, au même format : la démonstration (fictive, dans le navigateur)
@@ -42,6 +43,9 @@ const etat = {
   ouvertes: new Set(), // lignes et blocs repliés dans « Salariés », gardés entre deux affichages
   vuAvant: { reponses: null, questions: null }, // visite précédente de « Mes demandes » et de la boîte : ce qui est arrivé depuis est « Nouvelle »
   dispo: null, // choix du petit calendrier des disponibilités, dans le formulaire de question (voir dispoEtat)
+  conge: null, // brouillon de la demande de congé (voir brouillonConge), gardé entre deux affichages
+  congesOnglet: null, // « demander », « mes », « valider » ou « fermetures » ; null : choix automatique (voir vueConges)
+  congeCache: null, // périodes fermées et demandes déjà lues, pour le calendrier (voir formulaireConge)
 };
 
 // ---------- utilitaires ----------
@@ -135,7 +139,7 @@ async function preparerPiece(fichier) {
 }
 
 // ---------- source 1 : démonstration (données fictives) ----------
-const CLE_DEMO = 'espace-cse-demo-v3';
+const CLE_DEMO = 'espace-cse-demo-v4';
 
 const visuel = (titre, sous, couleur) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">`
@@ -147,6 +151,23 @@ const visuel = (titre, sous, couleur) => {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 };
 
+// Dates de démonstration : un jour ouvré (ni week-end, ni jour férié), à n jours d’aujourd’hui.
+const jourOuvreDans = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  let k = Conges.cleDeDate(d);
+  while ([0, 6].includes(Conges.jourSemaine(k)) || Conges.estFerie(k)) {
+    d.setDate(d.getDate() + 1);
+    k = Conges.cleDeDate(d);
+  }
+  return k;
+};
+// Une demande de congé de démonstration : son nombre de jours est calculé comme le fait la base.
+const congeExemple = (c) => ({
+  heure_debut: null, heure_fin: null, motif: '', decide_par: null, decide_le: null, reponse: '',
+  vue_par_demandeur: false, alerte_demande_le: null, alerte_reponse_le: null, ...c,
+  nombre: Conges.decompte({ debut: c.debut, fin: c.fin, heureDebut: c.heure_debut ?? '', heureFin: c.heure_fin ?? '' }),
+});
 function semerDemo() {
   // Une personne de la liste : inscrite (code 123456) ou pas encore inscrite.
   const membre = (id, nom, prenom, role, inscrit, statut = null) => ({
@@ -157,7 +178,7 @@ function semerDemo() {
     session: null,
     membres: [
       membre('demo-admin', 'Démo', 'Administrateur', 'admin', true, 'directeur'),
-      membre('demo-editeur', 'Démo', 'Élu éditeur', 'editeur', true, 'commercial'),
+      membre('demo-editeur', 'Démo', 'Élu éditeur', 'editeur', true, 'responsable_exploitation'),
       membre('demo-salarie', 'Démo', 'Salarié', 'salarie', true, 'preparateur_commandes'),
       membre('demo-lea', 'Dupont', 'Léa', 'salarie', false),
     ],
@@ -179,6 +200,14 @@ function semerDemo() {
       { id: 'o1', partenaire: 'Piscine (exemple)', titre: 'Entrée à -50 %', description: 'Tarif réduit sur présentation de votre carte.', url: 'https://example.org/piscine', valable_jusqu_au: '2026-12-31', media_path: visuel('Piscine', 'Entrée à -50 %', '#1f6fb2'), publie: true, cree_le: '2026-12-02T09:00:00.000Z' },
       { id: 'o2', partenaire: 'Cinéma (exemple)', titre: 'Places à tarif réduit', description: 'Exemple de description.', url: 'https://example.org/cinema', valable_jusqu_au: '', media_path: visuel('Cinéma', 'Tarif réduit', '#7a3e9d'), publie: true, cree_le: '2026-12-03T09:00:00.000Z' },
       { id: 'o3', partenaire: 'Partenaire (exemple)', titre: 'Offre en brouillon', description: '', url: '', valable_jusqu_au: '', media_path: '', publie: false, cree_le: '2026-12-04T11:00:00.000Z' },
+    ],
+    conges: [
+      congeExemple({ id: 'c1', membre_id: 'demo-admin', type: 'payes', debut: jourOuvreDans(26), fin: jourOuvreDans(28), motif: 'Démarches personnelles', statut: 'en_attente', cree_le: '2026-12-06T10:00:00.000Z' }),
+      congeExemple({ id: 'c2', membre_id: 'demo-salarie', type: 'payes', debut: jourOuvreDans(30), fin: jourOuvreDans(30), heure_debut: '11:00', heure_fin: '16:30', statut: 'accepte', cree_le: '2026-12-04T14:00:00.000Z', decide_par: 'demo-editeur', decide_le: '2026-12-05T09:30:00.000Z', reponse: 'Bien noté, bonne fin de journée.' }),
+    ],
+    periodes: [
+      { id: 'p1', debut: jourOuvreDans(10), fin: jourOuvreDans(22), motif: 'Inventaire annuel : entrepôt fermé aux congés.', prevenir: true, cree_par: 'demo-editeur', cree_le: '2026-12-02T09:00:00.000Z', alerte_le: '2026-12-02T09:05:00.000Z', rouverte_le: null },
+      { id: 'p2', debut: jourOuvreDans(40), fin: jourOuvreDans(44), motif: 'Forte activité : congés non ouverts cette semaine-là.', prevenir: false, cree_par: 'demo-editeur', cree_le: '2026-12-03T09:00:00.000Z', alerte_le: null, rouverte_le: null },
     ],
   };
   ecrireDemo(d);
@@ -283,6 +312,22 @@ function apiDemo() {
   const avecReponse = (d, q, m) => {
     const r = (d.reponses ?? []).find((x) => x.demande_id === q.id && (x.membre_id === m.id || q.membre_id === m.id));
     return { ...q, reponse: r ? { repondant: r.repondant, texte: r.texte, cree_le: r.cree_le } : null };
+  };
+
+  // ---------- congés (démonstration) : mêmes règles que dans la base, migration 0010 ----------
+  const responsable = (m) => m?.statut_personnel === 'responsable_exploitation';
+  const exigerResponsable = (d) => {
+    const m = exiger(d);
+    if (!responsable(m)) throw new Error('Réservé aux personnes au statut Responsable d’exploitation.');
+    return m;
+  };
+  const aujourdhuiCle = () => Conges.cleDeDate(new Date());
+  const fermeeDemo = (d) => (k) => (d.periodes ?? []).some((p) => !p.rouverte_le && k >= p.debut && k <= p.fin);
+  const chevaucheDemo = (d, m) => (debut, fin) => (d.conges ?? []).some((c) => c.membre_id === m.id
+    && ['en_attente', 'accepte'].includes(c.statut) && c.debut <= fin && c.fin >= debut);
+  const nomDe = (d, id) => {
+    const m = trouver(d, id);
+    return m ? `${m.prenom} ${m.nom}` : null;
   };
 
   return {
@@ -487,6 +532,9 @@ function apiDemo() {
         reponsesNouvelles,
         questionsNouvelles: aTraiter.filter((q) => q.cree_le > (vu.questions ?? '')).length,
         questionsNonTraitees: aTraiter.length,
+        responsableConges: responsable(m),
+        congesAValider: responsable(m) ? (d.conges ?? []).filter((c) => c.statut === 'en_attente' && c.membre_id !== m.id).length : 0,
+        congesReponses: (d.conges ?? []).filter((c) => c.membre_id === m.id && ['accepte', 'refuse'].includes(c.statut) && !c.vue_par_demandeur).length,
       };
     },
     // Marque l'écran comme vu maintenant ; renvoie la date de la visite précédente (null la première fois).
@@ -540,6 +588,129 @@ function apiDemo() {
       d.demandes = d.demandes.filter((x) => x.id !== id);
       d.reponses = (d.reponses ?? []).filter((r) => r.demande_id !== id);
       ecrireDemo(d);
+    },
+    async congesMes() {
+      const d = lireDemo();
+      const m = exiger(d);
+      return (d.conges ?? [])
+        .filter((c) => c.membre_id === m.id)
+        .sort((a, b) => b.cree_le.localeCompare(a.cree_le))
+        .map((c) => ({ ...c, repondant: nomDe(d, c.decide_par) }));
+    },
+    async congesAValider() {
+      const d = lireDemo();
+      const m = exiger(d);
+      if (!responsable(m)) return [];
+      return (d.conges ?? [])
+        .filter((c) => c.statut === 'en_attente' && c.membre_id !== m.id)
+        .sort((a, b) => a.debut.localeCompare(b.debut) || a.cree_le.localeCompare(b.cree_le))
+        .map((c) => {
+          const demandeur = trouver(d, c.membre_id);
+          return {
+            id: c.id, nom: demandeur.nom, prenom: demandeur.prenom, statut_personnel: demandeur.statut_personnel,
+            type: c.type, debut: c.debut, fin: c.fin, heure_debut: c.heure_debut, heure_fin: c.heure_fin,
+            nombre: c.nombre, motif: c.motif, cree_le: c.cree_le,
+          };
+        });
+    },
+    async congesDemander(demande) {
+      const d = lireDemo();
+      const m = exiger(d);
+      if (!Conges.TYPES_CONGE[demande.type]) throw new Error('Choisissez le type de congé.');
+      const fin = demande.fin || demande.debut;
+      const motif = String(demande.motif ?? '').trim();
+      if ([...motif].length > 500) throw new Error('Le motif dépasse 500 caractères.');
+      const bilan = Conges.bilanDemande({
+        debut: demande.debut, fin, heureDebut: demande.heure_debut ?? '', heureFin: demande.heure_fin ?? '',
+        aujourdhui: aujourdhuiCle(), ferme: fermeeDemo(d), chevauche: chevaucheDemo(d, m),
+      });
+      if (bilan.erreur) throw new Error(bilan.erreur);
+      const conge = {
+        id: aleatoire(20).toLowerCase(), membre_id: m.id, type: demande.type, debut: demande.debut, fin,
+        heure_debut: demande.heure_debut || null, heure_fin: demande.heure_fin || null, nombre: bilan.nombre, motif,
+        statut: 'en_attente', cree_le: new Date().toISOString(), decide_par: null, decide_le: null, reponse: '',
+        vue_par_demandeur: false, alerte_demande_le: null, alerte_reponse_le: null,
+      };
+      d.conges = [...(d.conges ?? []), conge];
+      ecrireDemo(d);
+      const destinataires = d.membres.filter((x) => x.actif && responsable(x) && x.id !== m.id).length;
+      return { id: conge.id, nombre: conge.nombre, destinataires };
+    },
+    async congesRepondre(id, decision, reponse) {
+      const d = lireDemo();
+      const m = exigerResponsable(d);
+      if (!['accepte', 'refuse'].includes(decision)) throw new Error('Choisissez d’accepter ou de refuser.');
+      const message = String(reponse ?? '').trim();
+      if ([...message].length > 500) throw new Error('Le message dépasse 500 caractères.');
+      const c = (d.conges ?? []).find((x) => x.id === id);
+      if (!c) throw new Error('Cette demande n’existe plus.');
+      if (c.statut === 'annule') throw new Error('Cette demande a été annulée par la personne qui l’a faite.');
+      if (c.statut !== 'en_attente') throw new Error('Cette demande a déjà reçu une réponse.');
+      if (c.membre_id === m.id) throw new Error('On ne répond pas à sa propre demande.');
+      Object.assign(c, { statut: decision, decide_par: m.id, decide_le: new Date().toISOString(), reponse: message });
+      ecrireDemo(d);
+    },
+    async congesAnnuler(id) {
+      const d = lireDemo();
+      const m = exiger(d);
+      const c = (d.conges ?? []).find((x) => x.id === id && x.membre_id === m.id && x.statut === 'en_attente');
+      if (!c) throw new Error('Cette demande ne peut plus être annulée.');
+      c.statut = 'annule';
+      ecrireDemo(d);
+    },
+    async congesMarquerVus() {
+      const d = lireDemo();
+      const m = exiger(d);
+      let nombre = 0;
+      (d.conges ?? []).forEach((c) => {
+        if (c.membre_id === m.id && ['accepte', 'refuse'].includes(c.statut) && !c.vue_par_demandeur) {
+          c.vue_par_demandeur = true;
+          nombre += 1;
+        }
+      });
+      ecrireDemo(d);
+      return nombre;
+    },
+    async periodesFermees() {
+      const d = lireDemo();
+      const m = exiger(d);
+      const aujourdhui = aujourdhuiCle();
+      return (d.periodes ?? [])
+        .filter((p) => !p.rouverte_le && p.fin >= aujourdhui)
+        .sort((a, b) => a.debut.localeCompare(b.debut))
+        .map((p) => ({
+          id: p.id, debut: p.debut, fin: p.fin, motif: responsable(m) || p.prevenir ? p.motif : null,
+          prevenir: p.prevenir, cree_le: p.cree_le, prevenu_le: p.alerte_le ?? null,
+        }));
+    },
+    async fermerPeriode({ debut, fin, motif, prevenir }) {
+      const d = lireDemo();
+      const m = exigerResponsable(d);
+      const libelle = String(motif ?? '').trim();
+      if (!debut || !fin || fin < debut) throw new Error('La date de fin doit être le jour du début ou après.');
+      if (fin < aujourdhuiCle()) throw new Error('Cette période est déjà passée.');
+      if ([...libelle].length < 1 || [...libelle].length > 300) throw new Error('Écrivez le motif de la fermeture (300 caractères au maximum).');
+      const periode = {
+        id: aleatoire(20).toLowerCase(), debut, fin, motif: libelle, prevenir: prevenir === true, cree_par: m.id,
+        cree_le: new Date().toISOString(), alerte_le: null, rouverte_le: null,
+      };
+      d.periodes = [...(d.periodes ?? []), periode];
+      ecrireDemo(d);
+      return periode.id;
+    },
+    async rouvrirPeriode(id) {
+      const d = lireDemo();
+      exigerResponsable(d);
+      const periode = (d.periodes ?? []).find((p) => p.id === id && !p.rouverte_le);
+      if (!periode) throw new Error('Cette période n’est plus fermée.');
+      periode.rouverte_le = new Date().toISOString();
+      ecrireDemo(d);
+    },
+    // Alertes : rien n’est envoyé en démonstration.
+    async abonner() {},
+    async desabonner() {},
+    async alerter() {
+      return { envoyees: 0 };
     },
     async changerDestinataire(id, actif) {
       const d = lireDemo();
@@ -698,11 +869,17 @@ function apiSupabase(sb) {
       const { data, error } = await sb.rpc('avis_questions');
       if (error) throw error;
       const ligne = data?.[0] ?? {};
+      // Sans la migration 0010, les congés ne comptent pas dans les avis : les autres avis restent affichés.
+      const { data: donneesConges, error: erreurConges } = await sb.rpc('avis_conges');
+      const congesLigne = erreurConges ? {} : (donneesConges?.[0] ?? {});
       return {
         designee: ligne.designee === true,
         reponsesNouvelles: ligne.reponses_nouvelles ?? 0,
         questionsNouvelles: ligne.questions_nouvelles ?? 0,
         questionsNonTraitees: ligne.questions_non_traitees ?? 0,
+        responsableConges: congesLigne.responsable === true,
+        congesAValider: congesLigne.a_valider ?? 0,
+        congesReponses: congesLigne.reponses_nouvelles ?? 0,
       };
     },
     // Marque l'écran comme vu maintenant ; renvoie la date de la visite précédente (null la première fois).
@@ -747,6 +924,66 @@ function apiSupabase(sb) {
         : await sb.from('destinataires_demandes').delete().eq('membre_id', id);
       if (error) throw error;
     },
+    // ---------- congés (migration 0010) ----------
+    congesMes: async () => {
+      const { data, error } = await sb.rpc('mes_conges');
+      if (error) throw error;
+      return data ?? [];
+    },
+    congesAValider: async () => {
+      const { data, error } = await sb.rpc('conges_a_valider');
+      if (error) throw error;
+      return data ?? [];
+    },
+    congesDemander: async (demande) => {
+      const { data, error } = await sb.rpc('demander_conge', {
+        p_type: demande.type, p_debut: demande.debut, p_fin: demande.fin,
+        p_heure_debut: demande.heure_debut || null, p_heure_fin: demande.heure_fin || null, p_motif: demande.motif ?? '',
+      });
+      if (error) throw error;
+      return data;
+    },
+    congesRepondre: async (id, decision, reponse) => {
+      const { error } = await sb.rpc('repondre_conge', { p_conge: id, p_decision: decision, p_reponse: reponse ?? '' });
+      if (error) throw error;
+    },
+    congesAnnuler: async (id) => {
+      const { error } = await sb.rpc('annuler_conge', { p_conge: id });
+      if (error) throw error;
+    },
+    congesMarquerVus: async () => {
+      const { data, error } = await sb.rpc('marquer_reponses_vues');
+      if (error) throw error;
+      return data ?? 0;
+    },
+    periodesFermees: async () => {
+      const { data, error } = await sb.rpc('periodes_fermees_actives');
+      if (error) throw error;
+      return data ?? [];
+    },
+    fermerPeriode: async ({ debut, fin, motif, prevenir }) => {
+      const { data, error } = await sb.rpc('fermer_periode', { p_debut: debut, p_fin: fin, p_motif: motif, p_prevenir: prevenir === true });
+      if (error) throw error;
+      return data;
+    },
+    rouvrirPeriode: async (id) => {
+      const { error } = await sb.rpc('rouvrir_periode', { p_periode: id });
+      if (error) throw error;
+    },
+    abonner: async ({ endpoint, cle_p256dh, secret_auth }) => {
+      const { error } = await sb.rpc('enregistrer_abonnement', { p_endpoint: endpoint, p_cle_p256dh: cle_p256dh, p_secret_auth: secret_auth });
+      if (error) throw error;
+    },
+    desabonner: async (endpoint) => {
+      const { error } = await sb.rpc('supprimer_abonnement', { p_endpoint: endpoint });
+      if (error) throw error;
+    },
+    // Alerte sur le téléphone, envoyée par la fonction « alertes » : elle vérifie qui demande et renvoie le nombre d’appareils prévenus.
+    alerter: async (evenement, id) => {
+      const { data, error } = await sb.functions.invoke('alertes', { body: { evenement, id } });
+      if (error) throw new Error(await messageErreur(error));
+      return data;
+    },
     ajouter: (personnes, role) => fonction('ajouter', { personnes, role }),
     reinitialiser: (id) => fonction('reinitialiser', { membre_id: id }),
     changerRole: (id, role) => fonction('role', { membre_id: id, role }),
@@ -769,6 +1006,7 @@ const VUES = {
   actus: () => vueActus(),
   info: () => vueInfo(),
   offres: () => vueOffres(),
+  conges: () => vueConges(),
   publier: () => vuePublier(),
   membres: () => vueMembres(),
   questions: () => vueQuestions(),
@@ -859,6 +1097,26 @@ function infosNonLues(avis) {
       nombre: n,
       onglet: 'reception',
       message: n > 1 ? `${n} nouvelles demandes sont arrivées.` : 'Une nouvelle demande est arrivée.',
+      action: 'Voir les demandes',
+    });
+  }
+  if (avis.congesReponses) {
+    const n = avis.congesReponses;
+    infos.push({
+      cle: 'conges-reponses',
+      nombre: n,
+      onglet: 'conges',
+      message: n > 1 ? `${n} réponses sont arrivées à vos demandes de congé.` : 'Une réponse est arrivée à votre demande de congé.',
+      action: 'Voir mes congés',
+    });
+  }
+  if (avis.congesAValider) {
+    const n = avis.congesAValider;
+    infos.push({
+      cle: 'conges-valider',
+      nombre: n,
+      onglet: 'conges',
+      message: n > 1 ? `${n} demandes de congé sont à valider.` : 'Une demande de congé est à valider.',
       action: 'Voir les demandes',
     });
   }
@@ -1014,6 +1272,7 @@ async function rafraichirActus() {
 // des mentions « Nouvelle » pendant cette visite. Si la mise à jour échoue, le repère précédent est gardé.
 async function ouvrirOnglet(onglet) {
   etat.onglet = onglet;
+  if (onglet === 'conges') etat.congesOnglet = null; // la rubrique se choisit à l’ouverture (voir vueConges)
   if (onglet === 'actus') etat.actusNouvelles = 0; // l'écran des actualités montre ce qui est nouveau
   // Ouvrir l'écran d'une information, c'est la lire : le volet qui la signalait se referme.
   if (volet.infos.some((info) => info.onglet === onglet)) fermerVolet();
@@ -1028,14 +1287,18 @@ async function ouvrirOnglet(onglet) {
   await rendre();
 }
 
-// Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, puis Conseil CSE. Deux pastilles rouges : Info CSE compte
+// Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, Congés, puis Conseil CSE. Deux pastilles rouges : Info CSE compte
 // les nouvelles, Conseil CSE les réponses reçues et non lues. Publier et Salariés sont en haut de l'écran (outilDroite, outilGauche).
 function navigation(avis) {
-  const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['questions', 'Conseil CSE']];
+  const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['conges', 'Congés'], ['questions', 'Conseil CSE']];
   const reponses = avis?.reponsesNouvelles ?? 0;
+  const aTraiterConges = (avis?.congesAValider ?? 0) + (avis?.congesReponses ?? 0);
   const nouvelles = etat.actusNouvelles ?? 0;
   return liste
     .map(([id, libelle]) => {
+      if (id === 'conges' && aTraiterConges) {
+        return boutonOnglet(id, libelle, aTraiterConges, `${libelle}, ${aTraiterConges} à traiter`);
+      }
       if (id === 'questions' && reponses) {
         const pluriel = reponses > 1 ? 's' : '';
         return boutonOnglet(id, libelle, reponses, `${libelle}, ${reponses} nouvelle${pluriel} réponse${pluriel}`);
@@ -2173,6 +2436,8 @@ async function traiter(form) {
   if (type === 'offre') return enregistrerContenu(fd, 'offres');
   if (type === 'ajouter-une-personne') return ajouterUneDepuisFormulaire(fd);
   if (type === 'ajouter-personnes') return ajouterDepuisFormulaire(fd);
+  if (type === 'conge') return envoyerCongeDepuisFormulaire(fd);
+  if (type === 'fermer-periode') return fermerPeriodeDepuisFormulaire(fd);
   if (type === 'repondre') {
     const reponse = texte(fd.get('texte'));
     if (!reponse) throw new Error('Écrivez votre réponse.');
@@ -2204,6 +2469,375 @@ async function traiter(form) {
     flash('Votre demande est envoyée. Les personnes désignées la liront.');
     await afficherOnglet();
   }
+}
+
+// ---------- congés ----------
+// Demande de congé, suivi, réponse du responsable d’exploitation, périodes fermées et alertes sur le téléphone.
+// Les règles qui comptent sont dans la base (migration 0010) : elle recalcule le décompte et refuse ce qu’elle doit refuser.
+// web/conges.js sert à l’aperçu. Une seule réponse par demande : la première personne qui répond décide.
+const CONGE_RUBRIQUES = { demander: 'Demander', mes: 'Mes demandes', valider: 'À valider', fermetures: 'Périodes fermées' };
+const STATUT_CONGE = {
+  en_attente: ['En attente', 'attente'],
+  accepte: ['Acceptée', 'acceptee'],
+  refuse: ['Refusée', 'refusee'],
+  annule: ['Annulée', 'annulee'],
+};
+const TEXTES_ALERTES = {
+  demo: 'Démonstration : les alertes ne sont envoyées qu’avec le site connecté à Supabase.',
+  iphone: 'Sur iPhone, les alertes ne marchent qu’une fois l’appli ajoutée à l’écran d’accueil (menu Partager, puis « Sur l’écran d’accueil »), puis lancée depuis cette icône. iOS 16.4 ou plus récent est nécessaire.',
+  indisponible: 'Ce navigateur ne permet pas les alertes sur le téléphone.',
+  'non-configure': 'Les alertes sur le téléphone ne sont pas encore activées pour ce site.',
+  refusee: 'Les notifications sont refusées pour ce site. Autorisez-les dans les réglages du téléphone ou du navigateur, puis revenez ici.',
+  active: 'Les alertes sont activées sur ce téléphone.',
+  inactive: 'Les alertes ne sont pas activées sur ce téléphone.',
+};
+
+const estResponsable = () => etat.membre?.statut_personnel === 'responsable_exploitation';
+// La base renvoie les heures en « HH:MM:SS » : on ne garde que « HH:MM », comme le navigateur.
+const heureCourte = (h) => String(h ?? '').slice(0, 5);
+// Une demande telle que la base la renvoie, avec les noms que lit web/conges.js.
+const periodeDe = (c) => ({ debut: c.debut, fin: c.fin, heureDebut: heureCourte(c.heure_debut), heureFin: heureCourte(c.heure_fin) });
+const fermeDans = (periodes) => (k) => periodes.some((p) => k >= p.debut && k <= p.fin);
+const chevaucheDans = (demandes) => (debut, fin) => demandes.some((c) => ['en_attente', 'accepte'].includes(c.statut)
+  && c.debut <= fin && c.fin >= debut);
+// Le service worker doit être prêt pour les alertes : au-delà de quelques secondes, on renonce.
+const serviceWorkerPret = () => Promise.race([
+  navigator.serviceWorker.ready,
+  new Promise((ok) => setTimeout(() => ok(null), 4000)),
+]);
+// Clé publique VAPID (base64url) : octets pour le navigateur.
+const octetsDeCle = (texte) => {
+  const brut = atob(texte.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(texte.length / 4) * 4, '='));
+  return Uint8Array.from(brut, (c) => c.charCodeAt(0));
+};
+
+// Brouillon de la demande, gardé entre deux affichages (comme le calendrier des disponibilités).
+function brouillonConge() {
+  etat.conge ??= { type: 'payes', debut: '', fin: '', heureDebut: '', heureFin: '', motif: '', mois: aujourdhuiIso().slice(0, 7) };
+  return etat.conge;
+}
+// Premier jour touché : il ouvre la période ; le suivant la ferme. Toucher avant le début déplace le début.
+function choisirJourConge(k) {
+  const c = brouillonConge();
+  if (!c.debut || c.fin || k < c.debut) {
+    c.debut = k;
+    c.fin = '';
+  } else {
+    c.fin = k;
+  }
+}
+function decalerMois(c, n) {
+  const [annee, mois] = c.mois.split('-').map(Number);
+  const suivant = new Date(annee, mois - 1 + n, 1);
+  const nouveau = `${suivant.getFullYear()}-${String(suivant.getMonth() + 1).padStart(2, '0')}`;
+  if (nouveau >= aujourdhuiIso().slice(0, 7)) c.mois = nouveau; // pas de mois passé
+}
+
+// Calendrier : jours passés et fermés désactivés ; fermés hachurés ; week-ends et jours fériés estompés (non comptés).
+function calendrierConge(periodes, c) {
+  const [annee, mois] = c.mois.split('-').map(Number);
+  const aujourdhui = aujourdhuiIso();
+  const ferme = fermeDans(periodes);
+  const fin = c.fin || c.debut;
+  const cases = Conges.grilleMois(annee, mois).map((k) => {
+    if (!k) return '<span aria-hidden="true"></span>';
+    const fermee = ferme(k);
+    const nonCompte = Conges.estFerie(k) || [0, 6].includes(Conges.jourSemaine(k));
+    const dedans = Boolean(c.debut) && k > c.debut && k < fin;
+    const choisi = k === c.debut || (Boolean(c.fin) && k === c.fin);
+    const classes = [k === aujourdhui ? 'aujourdhui' : '', nonCompte ? 'conge-non-ouvre' : '', fermee ? 'conge-ferme' : '', dedans ? 'conge-dans' : ''].join(' ');
+    const libelle = Conges.libelleDates({ debut: k }) + (fermee ? ', fermé aux congés' : '') + (nonCompte ? ', non compté' : '');
+    return `<button type="button" class="cal-jour ${classes}" data-action="conge-jour" data-val="${k}" aria-pressed="${choisi}" aria-label="${esc(libelle)}"${k < aujourdhui || fermee ? ' disabled' : ''}>${Number(k.slice(8, 10))}</button>`;
+  }).join('');
+  return `
+    <div class="cal conge-calendrier">
+      <div class="cal-entete">
+        <button type="button" class="cal-nav" data-action="conge-mois" data-val="-1" aria-label="Mois précédent"${c.mois <= aujourdhui.slice(0, 7) ? ' disabled' : ''}>‹</button>
+        <p>${esc(Conges.MOIS_LONGS[mois - 1])} ${annee}</p>
+        <button type="button" class="cal-nav" data-action="conge-mois" data-val="1" aria-label="Mois suivant">›</button>
+      </div>
+      <div class="cal-grille">
+        ${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j) => `<span class="cal-titre" aria-hidden="true">${j}</span>`).join('')}
+        ${cases}
+      </div>
+      <p class="meta">Touchez le premier jour, puis le dernier. Hachurés : fermés aux congés. Les week-ends et jours fériés ne sont pas comptés.</p>
+      <button type="button" class="btn petit secondaire" data-action="conge-effacer">Effacer la sélection</button>
+    </div>`;
+}
+
+// Formulaire : type, calendrier, heures facultatives (premier et dernier jour), motif, décompte, envoi.
+function formulaireConge() {
+  const c = brouillonConge();
+  const { periodes = [], demandes = [] } = etat.congeCache ?? {};
+  const fin = c.fin || c.debut;
+  const bilan = Conges.bilanDemande({
+    debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin,
+    aujourdhui: aujourdhuiIso(), ferme: fermeDans(periodes), chevauche: chevaucheDans(demandes),
+  });
+  const recap = !bilan.erreur
+    ? `<p class="conge-recap">${esc(Conges.libelleDates({ debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin }))} : <strong>${esc(Conges.libelleJours(bilan.nombre))}</strong></p>`
+    : `<p class="${c.debut ? 'erreur' : 'meta'}">${esc(bilan.erreur)}</p>`;
+  return `
+    <form class="formulaire conge-formulaire" data-form="conge" novalidate>
+      <div class="conge-types" role="group" aria-label="Type de congé">
+        ${Object.entries(Conges.TYPES_CONGE).map(([val, libelle]) => `<button type="button" class="conge-type" data-action="conge-type" data-val="${val}" aria-pressed="${c.type === val}">${esc(libelle)}</button>`).join('')}
+      </div>
+      ${calendrierConge(periodes, c)}
+      <div class="conge-heures" role="group" aria-labelledby="conge-heures-titre">
+        <p class="conge-titre" id="conge-heures-titre">Heures d’absence (facultatif)</p>
+        <label>Absent à partir de
+          <input type="time" name="heure_debut" value="${esc(c.heureDebut)}" min="08:30" max="16:30" step="900" data-conge="champ" data-val="heureDebut">
+        </label>
+        <label>Jusqu’à
+          <input type="time" name="heure_fin" value="${esc(c.heureFin)}" min="08:30" max="16:30" step="900" data-conge="champ" data-val="heureFin">
+        </label>
+        <p class="meta">Vide : journée entière. Heures entre 8 h 30 et 16 h 30, au quart d’heure, pour le premier et le dernier jour.</p>
+      </div>
+      <label>Motif (facultatif)
+        <textarea name="motif" rows="2" maxlength="500" data-conge="champ" data-val="motif">${esc(c.motif)}</textarea>
+      </label>
+      <div class="conge-bilan" aria-live="polite">${recap}</div>
+      <p class="message" aria-live="polite"></p>
+      <button class="btn" type="submit"${bilan.erreur ? ' disabled' : ''}>Envoyer la demande</button>
+    </form>`;
+}
+
+function redessinerFormulaireConge() {
+  const zone = document.getElementById('conge-formulaire');
+  if (zone) zone.innerHTML = formulaireConge();
+}
+
+// Une rubrique charge ses données au moment où elle s’affiche.
+async function vueConges() {
+  const responsable = estResponsable();
+  const rubriques = responsable ? ['demander', 'mes', 'valider', 'fermetures'] : ['demander', 'mes'];
+  if (!etat.congesOnglet) {
+    const avis = avisCourant ?? {};
+    etat.congesOnglet = responsable && avis.congesAValider ? 'valider' : avis.congesReponses ? 'mes' : 'demander';
+  }
+  if (!rubriques.includes(etat.congesOnglet)) etat.congesOnglet = 'demander';
+  const vues = { demander: vueDemanderConge, mes: vueMesConges, valider: vueAValider, fermetures: vueFermetures };
+  const corps = await vues[etat.congesOnglet]();
+  const aValider = avisCourant?.congesAValider ?? 0;
+  const boutons = rubriques.map((id) => {
+    const libelle = id === 'valider' && aValider ? `${CONGE_RUBRIQUES[id]} (${aValider})` : CONGE_RUBRIQUES[id];
+    return `<button type="button" data-action="conges-sous" data-val="${id}"${etat.congesOnglet === id ? ' aria-current="page"' : ''}>${esc(libelle)}</button>`;
+  }).join('');
+  return `<nav class="conges-sous" aria-label="Rubriques des congés">${boutons}</nav>${corps}${await blocAlertes()}`;
+}
+
+async function vueDemanderConge() {
+  const [periodes, demandes] = await Promise.all([etat.api.periodesFermees(), etat.api.congesMes()]);
+  etat.congeCache = { periodes, demandes };
+  return `
+    <section class="bloc">
+      <h2>Demander un congé</h2>
+      <p class="meta">La demande part aux personnes au statut « Responsable d’exploitation ». La première réponse compte.</p>
+      <div id="conge-formulaire">${formulaireConge()}</div>
+    </section>`;
+}
+
+const carteConge = (c) => {
+  const [libelle, classe] = STATUT_CONGE[c.statut] ?? ['', ''];
+  const decidee = c.statut === 'accepte' || c.statut === 'refuse';
+  return `
+    <article class="carte conge-carte">
+      <div class="conge-entete">
+        <h2>${esc(Conges.TYPES_CONGE[c.type] ?? '')}</h2>
+        <span class="conge-statut ${classe}">${esc(libelle)}</span>
+      </div>
+      <p>${esc(Conges.libelleDates(periodeDe(c)))} · ${esc(Conges.libelleJours(Number(c.nombre)))}</p>
+      ${c.motif ? `<p class="meta">Motif : ${esc(c.motif)}</p>` : ''}
+      ${decidee ? `
+      <div class="conge-reponse">
+        <p class="meta">Réponse de ${esc(c.repondant ?? 'la personne désignée')}, le ${esc(dateHeure(c.decide_le))}${c.vue_par_demandeur ? '' : '<span class="nouveau">Nouveau</span>'}</p>
+        ${c.reponse ? `<p>${paragraphe(c.reponse)}</p>` : ''}
+      </div>` : ''}
+      ${c.statut === 'en_attente' ? `<button class="btn petit danger" data-action="conge-annuler" data-id="${c.id}">Annuler la demande</button>` : ''}
+    </article>`;
+};
+
+async function vueMesConges() {
+  const demandes = await etat.api.congesMes();
+  const liste = demandes.map(carteConge).join('') || '<p class="muet">Vous n’avez pas encore fait de demande de congé.</p>';
+  // Les réponses montrées ici ne sont plus « nouvelles » : on le marque après avoir composé la liste.
+  if (demandes.some((c) => ['accepte', 'refuse'].includes(c.statut) && !c.vue_par_demandeur)) {
+    await etat.api.congesMarquerVus();
+    await rafraichirAvis();
+  }
+  return `<section class="bloc"><h2>Mes demandes</h2>${liste}</section>`;
+}
+
+const carteAValider = (d) => `
+  <article class="carte conge-carte">
+    <h2>${esc(d.prenom)} ${esc(d.nom)}</h2>
+    <p class="meta">${esc(STATUTS[d.statut_personnel] ?? '')} · ${esc(Conges.TYPES_CONGE[d.type] ?? '')}</p>
+    <p>${esc(Conges.libelleDates(periodeDe(d)))} · ${esc(Conges.libelleJours(Number(d.nombre)))}</p>
+    ${d.motif ? `<p class="meta">Motif : ${esc(d.motif)}</p>` : ''}
+    <label>Motif ou message (facultatif)
+      <textarea id="reponse-${d.id}" rows="2" maxlength="500"></textarea>
+    </label>
+    <div class="conge-actions">
+      <button class="btn" data-action="conge-repondre" data-id="${d.id}" data-val="accepte">Accepter</button>
+      <button class="btn danger" data-action="conge-repondre" data-id="${d.id}" data-val="refuse">Refuser</button>
+    </div>
+  </article>`;
+
+async function vueAValider() {
+  const demandes = await etat.api.congesAValider();
+  return `
+    <section class="bloc">
+      <h2>Demandes à valider</h2>
+      <p class="meta">La première réponse compte : les autres personnes désignées voient alors la demande comme traitée.</p>
+      ${demandes.map(carteAValider).join('') || '<p class="muet">Aucune demande à valider pour le moment.</p>'}
+    </section>`;
+}
+
+const cartePeriode = (p) => `
+  <article class="carte conge-carte">
+    <h2>${esc(Conges.libelleDates({ debut: p.debut, fin: p.fin }))}</h2>
+    <p>${esc(p.motif ?? '')}</p>
+    <p class="meta">${p.prevenir
+      ? (p.prevenu_le ? `Personnel prévenu le ${esc(dateHeure(p.prevenu_le))}.` : 'Personnel à prévenir : l’alerte n’est pas encore partie.')
+      : 'Personnel non prévenu : les salariés voient seulement les jours hachurés.'}</p>
+    <button class="btn petit secondaire" data-action="periode-rouvrir" data-id="${p.id}">Rouvrir cette période</button>
+  </article>`;
+
+async function vueFermetures() {
+  const periodes = await etat.api.periodesFermees();
+  const aujourdhui = aujourdhuiIso();
+  return `
+    <section class="bloc">
+      <h2>Fermer des dates aux congés</h2>
+      <p class="meta">Les dates fermées ne peuvent plus être demandées. Le motif n’est montré au personnel que si vous le prévenez.</p>
+      <form class="formulaire" data-form="fermer-periode" novalidate>
+        <label>Du <input type="date" name="debut" min="${aujourdhui}" required></label>
+        <label>Au <input type="date" name="fin" min="${aujourdhui}" required></label>
+        <label>Motif <textarea name="motif" rows="2" maxlength="300" required></textarea></label>
+        <label class="case"><input type="checkbox" name="prevenir"> Prévenir tout le personnel (alerte sur le téléphone)</label>
+        <p class="message" aria-live="polite"></p>
+        <button class="btn" type="submit">Fermer ces dates</button>
+      </form>
+    </section>
+    <section class="bloc">
+      <h2>Périodes fermées</h2>
+      ${periodes.map(cartePeriode).join('') || '<p class="muet">Aucune période fermée en cours ou à venir.</p>'}
+    </section>`;
+}
+
+// L’alerte part après l’enregistrement : si elle échoue, la demande ou la réponse reste enregistrée.
+async function alerterSansBloquer(evenement, id) {
+  try {
+    await etat.api.alerter(evenement, id);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// Envoi d’une demande : la base refait le décompte et les contrôles ; l’aperçu n’est qu’une aide.
+async function envoyerCongeDepuisFormulaire(fd) {
+  const c = brouillonConge();
+  Object.assign(c, {
+    motif: texte(fd.get('motif')),
+    heureDebut: String(fd.get('heure_debut') ?? ''),
+    heureFin: String(fd.get('heure_fin') ?? ''),
+  });
+  const { periodes = [], demandes = [] } = etat.congeCache ?? {};
+  const fin = c.fin || c.debut;
+  const bilan = Conges.bilanDemande({
+    debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin,
+    aujourdhui: aujourdhuiIso(), ferme: fermeDans(periodes), chevauche: chevaucheDans(demandes),
+  });
+  if (bilan.erreur) throw new Error(bilan.erreur);
+  if ([...c.motif].length > 500) throw new Error('Le motif dépasse 500 caractères.');
+  const envoyee = await etat.api.congesDemander({
+    type: c.type, debut: c.debut, fin, heure_debut: c.heureDebut, heure_fin: c.heureFin, motif: c.motif,
+  });
+  Object.assign(etat, { conge: null, congeCache: null, congesOnglet: 'mes' });
+  let message = `Demande envoyée : ${Conges.libelleJours(Number(envoyee.nombre))}, ${Conges.libelleDates({ debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin })}.`;
+  let type = 'succes';
+  if (!envoyee.destinataires) {
+    message += ' Aucune personne au statut « Responsable d’exploitation » n’est enregistrée : personne ne recevra la demande.';
+    type = 'erreur';
+  } else if (!(await alerterSansBloquer('demande', envoyee.id))) {
+    message += ' L’alerte sur le téléphone n’a pas pu partir : la demande reste enregistrée.';
+    type = 'erreur';
+  }
+  flash(message, type);
+  await afficherOnglet();
+}
+
+// Fermeture d’une période : date, motif, et le choix « prévenir » (alerte à tout le personnel).
+async function fermerPeriodeDepuisFormulaire(fd) {
+  const debut = String(fd.get('debut') ?? '');
+  const fin = String(fd.get('fin') ?? '') || debut;
+  const motif = texte(fd.get('motif'));
+  const prevenir = fd.get('prevenir') === 'on';
+  if (!debut) throw new Error('Choisissez le premier jour de la fermeture.');
+  if (fin < debut) throw new Error('La date de fin doit être le jour du début ou après.');
+  if (!motif) throw new Error('Écrivez le motif de la fermeture.');
+  const id = await etat.api.fermerPeriode({ debut, fin, motif, prevenir });
+  let message = prevenir ? 'Période fermée. Le personnel est prévenu.' : 'Période fermée. Les salariés voient seulement les jours hachurés.';
+  let type = 'succes';
+  if (prevenir && !(await alerterSansBloquer('fermeture', id))) {
+    message = 'Période fermée, mais l’alerte sur le téléphone n’a pas pu partir.';
+    type = 'erreur';
+  }
+  flash(message, type);
+  await afficherOnglet();
+}
+
+// Ce qui manque pour recevoir les alertes sur cet appareil, ou son état (active / inactive).
+async function situationAlertes() {
+  if (etat.api.mode === 'demo') return 'demo';
+  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const installee = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  if (iphone && !installee) return 'iphone';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'indisponible';
+  if (!CONFIG.vapidPublicKey) return 'non-configure';
+  if (Notification.permission === 'denied') return 'refusee';
+  const reg = await serviceWorkerPret();
+  if (!reg) return 'indisponible';
+  return (await reg.pushManager.getSubscription()) ? 'active' : 'inactive';
+}
+
+async function blocAlertes() {
+  const situation = await situationAlertes().catch(() => 'indisponible');
+  const bouton = {
+    active: '<button class="btn petit secondaire" data-action="alertes-desactiver">Désactiver les alertes</button>',
+    inactive: '<button class="btn petit" data-action="alertes-activer">Activer les alertes</button>',
+  }[situation] ?? '';
+  return `
+    <section class="bloc conge-alertes no-print">
+      <h2>Alertes sur ce téléphone</h2>
+      <p class="meta">${esc(TEXTES_ALERTES[situation])}</p>
+      ${bouton}
+    </section>`;
+}
+
+// Activation : l’autorisation est demandée en premier, pendant le geste de la personne (exigence d’iOS).
+async function activerAlertes() {
+  const autorisation = await Notification.requestPermission();
+  if (autorisation !== 'granted') throw new Error('Les notifications ne sont pas autorisées : les alertes restent désactivées.');
+  const reg = await serviceWorkerPret();
+  if (!reg) throw new Error('L’appli n’est pas prête pour les alertes. Réessayez dans un instant.');
+  const ancien = await reg.pushManager.getSubscription();
+  if (ancien) {
+    await ancien.unsubscribe();
+    await etat.api.desabonner(ancien.endpoint);
+  }
+  const nouveau = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octetsDeCle(CONFIG.vapidPublicKey) });
+  const { endpoint, keys } = nouveau.toJSON();
+  await etat.api.abonner({ endpoint, cle_p256dh: keys.p256dh, secret_auth: keys.auth });
+}
+
+async function desactiverAlertes() {
+  const reg = await serviceWorkerPret();
+  const abonnement = reg && (await reg.pushManager.getSubscription());
+  if (!abonnement) return;
+  await etat.api.desabonner(abonnement.endpoint);
+  await abonnement.unsubscribe();
 }
 
 // ---------- événements ----------
@@ -2245,7 +2879,7 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
-        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set(), vuAvant: { reponses: null, questions: null }, dispo: null });
+        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set(), vuAvant: { reponses: null, questions: null }, dispo: null, conge: null, congesOnglet: null, congeCache: null });
         dernierAvis = '';
         await rendre();
         break;
@@ -2374,6 +3008,64 @@ document.addEventListener('click', async (ev) => {
         flash(val === '1' ? 'Demande marquée comme traitée.' : 'Demande rouverte.');
         await rendre();
         break;
+      case 'conges-sous':
+        etat.congesOnglet = val;
+        await afficherOnglet();
+        break;
+      case 'conge-type':
+        brouillonConge().type = val;
+        redessinerFormulaireConge();
+        break;
+      case 'conge-mois':
+        decalerMois(brouillonConge(), Number(val));
+        redessinerFormulaireConge();
+        break;
+      case 'conge-jour':
+        choisirJourConge(val);
+        redessinerFormulaireConge();
+        break;
+      case 'conge-effacer':
+        Object.assign(brouillonConge(), { debut: '', fin: '' });
+        redessinerFormulaireConge();
+        break;
+      case 'conge-annuler':
+        // Même confirmation dans la page que pour les autres suppressions.
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer l’annulation';
+          break;
+        }
+        await etat.api.congesAnnuler(id);
+        flash('Demande annulée.');
+        await rafraichirAvis();
+        await afficherOnglet();
+        break;
+      case 'conge-repondre': {
+        const reponse = texte(document.getElementById(`reponse-${id}`)?.value);
+        if ([...reponse].length > 500) throw new Error('Le message dépasse 500 caractères.');
+        await etat.api.congesRepondre(id, val, reponse);
+        const alerte = await alerterSansBloquer('reponse', id);
+        const quoi = val === 'accepte' ? 'Demande acceptée' : 'Demande refusée';
+        flash(alerte ? `${quoi}.` : `${quoi}, mais l’alerte sur le téléphone n’a pas pu partir.`, alerte ? 'succes' : 'erreur');
+        await rafraichirAvis(); // la pastille et « À valider (n) » suivent tout de suite, sans attendre le relevé
+        await afficherOnglet();
+        break;
+      }
+      case 'periode-rouvrir':
+        await etat.api.rouvrirPeriode(id);
+        flash('Période rouverte : elle peut de nouveau être demandée.');
+        await afficherOnglet();
+        break;
+      case 'alertes-activer':
+        await activerAlertes();
+        flash('Alertes activées sur ce téléphone.');
+        await afficherOnglet();
+        break;
+      case 'alertes-desactiver':
+        await desactiverAlertes();
+        flash('Alertes désactivées sur ce téléphone.');
+        await afficherOnglet();
+        break;
       case 'supprimer-demande':
         // Même confirmation dans la page que pour les autres suppressions.
         if (el.dataset.confirme !== '1') {
@@ -2414,6 +3106,14 @@ document.addEventListener('change', async (ev) => {
 
 // Heure du calendrier : l’heure proposée pour les prochains jours touchés, ou celle d’un jour déjà choisi.
 // Pas de redessin ici : la liste affiche déjà la valeur choisie, et le champ garde le focus.
+// Heures et motif de la demande de congé : gardés dans le brouillon. Une heure met à jour le décompte.
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.dataset.conge !== 'champ') return;
+  brouillonConge()[el.dataset.val] = el.value;
+  if (el.dataset.val !== 'motif') redessinerFormulaireConge();
+});
+
 document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.dispo === 'heure-defaut') dispoEtat().heure = el.value;
@@ -2460,6 +3160,10 @@ function lireLienInscription() {
 async function demarrer() {
   etat.api = await creerApi();
   const lien = lireLienInscription();
+  if (location.hash === '#conges') {
+    etat.onglet = 'conges'; // ouvert depuis une alerte sur le téléphone
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   etat.membre = await etat.api.session();
   if (lien) {
     if (etat.membre) flash('Vous avez déjà un compte sur ce téléphone : c’est terminé, vous êtes connecté.');

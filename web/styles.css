@@ -381,6 +381,46 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .dispo-liste .dispo-jour { flex: 1 1 100%; font-weight: 600; }
 .dispo-liste select { width: auto; }
 
+/* Congés : rubriques, demande, calendrier et réponses. Violet, pour les distinguer des autres écrans. */
+:root { --violet: #6d28d9; --violet-fonce: #4c1d95; --violet-clair: #ede9fe; }
+.onglets button[data-val="conges"][aria-current="page"] { color: var(--violet-fonce); box-shadow: inset 0 3px 0 var(--violet); }
+.conges-sous { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.conges-sous button {
+  min-height: 40px; padding: 0 14px; border: 1px solid #c4b5fd; border-radius: 999px; background: var(--blanc);
+  color: var(--violet-fonce); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.conges-sous button[aria-current="page"] { background: var(--violet); border-color: var(--violet); color: #fff; }
+.conge-carte { display: grid; gap: 8px; }
+.conge-carte h2 { margin: 0; font-size: 17px; }
+.conge-carte p { margin: 0; }
+.conge-carte label { display: grid; gap: 6px; margin-top: 4px; font-size: 15px; font-weight: 600; }
+.conge-entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.conge-statut { padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: #e5e8ee; color: #3d4652; }
+.conge-statut.attente { background: #fed7aa; color: #7c2d12; }
+.conge-statut.acceptee { background: var(--vert-clair); color: var(--vert); }
+.conge-statut.refusee { background: var(--rouge-clair); color: var(--rouge); }
+.conge-reponse { padding: 10px 12px; border-radius: 10px; background: var(--violet-clair); }
+.conge-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.conge-actions .btn { flex: 1 1 140px; }
+.conge-types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.conge-type {
+  min-height: 48px; border: 2px solid #c4b5fd; border-radius: 12px; background: var(--blanc);
+  color: var(--violet-fonce); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.conge-type[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: #fff; }
+.conge-titre { margin: 0; font-size: 15px; font-weight: 600; }
+.conge-heures { display: grid; gap: 10px; padding: 12px; border: 1px solid #c4b5fd; border-radius: 12px; background: var(--blanc); }
+.conge-heures .meta { margin: 0; }
+.conge-recap { margin: 0; font-size: 16px; }
+.conge-calendrier .cal-entete p { color: var(--violet-fonce); }
+.conge-calendrier .cal-nav { background: var(--violet-clair); color: var(--violet-fonce); }
+.conge-calendrier .cal-jour { color: var(--violet-fonce); }
+.conge-calendrier .cal-jour.conge-non-ouvre { color: #7b8493; background: #f6f7f9; }
+.conge-calendrier .cal-jour.conge-dans { background: var(--violet-clair); border-color: var(--violet-clair); }
+.conge-calendrier .cal-jour.conge-ferme { background: repeating-linear-gradient(45deg, #f1f2f5 0 6px, #d9dde5 6px 8px); color: #5b6470; }
+.conge-calendrier .cal-jour[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: #fff; }
+.conge-alertes .meta { margin: 6px 0 10px; }
+
 /* Onglet Info / météo : à la une, météo de la région, horoscope */
 .actus-du-jour h2, .meteo h2, .horoscope h2 { margin: 2px 0 6px; font-size: 19px; line-height: 1.25; }
 .actus-liste, .meteo-liste { list-style: none; margin: 0; padding: 0; }

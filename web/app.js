@@ -2758,24 +2758,121 @@ const cartePeriode = (p) => `
 
 async function vueFermetures() {
   const periodes = await etat.api.periodesFermees();
-  const aujourdhui = aujourdhuiIso();
+  etat.fermetureCache = periodes;
   return `
     <section class="bloc">
       <h2>Fermer des dates aux congés</h2>
-      <p class="meta">Les dates fermées ne peuvent plus être demandées. Le motif n’est montré au personnel que si vous le prévenez.</p>
+      <p class="meta">Touchez les jours à fermer, un par un, ou le numéro de la semaine (à gauche) pour toute la semaine, puis validez. Les dates fermées ne peuvent plus être demandées. Le motif n’est montré au personnel que si vous le prévenez.</p>
       <form class="formulaire" data-form="fermer-periode" novalidate>
-        <label>Du <input type="date" name="debut" min="${aujourdhui}" required></label>
-        <label>Au <input type="date" name="fin" min="${aujourdhui}" required></label>
+        <div id="zone-calendrier-fermeture">${calendrierFermeture(periodes)}</div>
         <label>Motif <textarea name="motif" rows="2" maxlength="300" required></textarea></label>
         <label class="case"><input type="checkbox" name="prevenir"> Prévenir tout le personnel (alerte sur le téléphone)</label>
         <p class="message" aria-live="polite"></p>
-        <button class="btn" type="submit">Fermer ces dates</button>
+        <button class="btn" type="submit">Fermer les jours choisis</button>
       </form>
     </section>
     <section class="bloc">
       <h2>Périodes fermées</h2>
       ${periodes.map(cartePeriode).join('') || '<p class="muet">Aucune période fermée en cours ou à venir.</p>'}
     </section>`;
+}
+
+// ---------- périodes fermées : choix de jours sur un calendrier ----------
+// Le responsable touche les jours à fermer, un par un ou par semaine entière. Les jours choisis sont enregistrés en
+// périodes continues : une semaine complète donne une seule période. Les jours passés et déjà fermés ne se choisissent pas.
+const fermetureEtat = () => (etat.fermeture ??= { mois: aujourdhuiIso().slice(0, 7), jours: [] });
+const ajouterJours = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const joursEntre = (debut, fin) => {
+  const jours = [];
+  for (let k = debut; k <= fin; k = ajouterJours(k, 1)) jours.push(k);
+  return jours;
+};
+// Regroupe les jours choisis en périodes continues.
+function plagesDesJours(jours) {
+  const plages = [];
+  for (const k of [...jours].sort()) {
+    const dernier = plages[plages.length - 1];
+    if (dernier && ajouterJours(dernier.fin, 1) === k) dernier.fin = k;
+    else plages.push({ debut: k, fin: k });
+  }
+  return plages;
+}
+// Numéro de semaine (ISO) : la semaine commence le lundi, et la semaine 1 contient le premier jeudi de l’année.
+function numeroSemaine(iso) {
+  const decalage = (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7; // 0 pour un lundi, 6 pour un dimanche
+  const [annee, mois, jour] = ajouterJours(iso, 3 - decalage).split('-').map(Number); // le jeudi de la semaine
+  const rang = (Date.UTC(annee, mois - 1, jour) - Date.UTC(annee, 0, 1)) / 86400000 + 1;
+  return Math.ceil(rang / 7);
+}
+
+// Calendrier : une ligne par semaine, avec son numéro à gauche (il ferme ou rouvre la semaine entière).
+function calendrierFermeture(periodes) {
+  const f = fermetureEtat();
+  const [annee, mois] = f.mois.split('-').map(Number);
+  const aujourdhui = aujourdhuiIso();
+  const ferme = fermeDans(periodes);
+  f.jours = f.jours.filter((k) => k >= aujourdhui && !ferme(k)); // une sélection ne garde ni les jours passés, ni les jours déjà fermés
+  const choisis = new Set(f.jours);
+  const cases = Conges.grilleMois(annee, mois);
+  let lignes = '';
+  for (let debut = 0; debut < cases.length; debut += 7) {
+    const semaine = cases.slice(debut, debut + 7);
+    const reference = semaine.find(Boolean);
+    const lundi = ajouterJours(reference, -((Conges.jourSemaine(reference) + 6) % 7));
+    const dimanche = ajouterJours(lundi, 6);
+    const libres = joursEntre(lundi, dimanche).filter((k) => k >= aujourdhui && !ferme(k));
+    const toutesChoisies = libres.length > 0 && libres.every((k) => choisis.has(k));
+    const libelleSemaine = Conges.libelleDates({ debut: lundi, fin: dimanche });
+    lignes += `<button type="button" class="cal-semaine" data-action="fermeture-semaine" data-val="${lundi}" aria-pressed="${toutesChoisies}" aria-label="${esc(`Toute la semaine, ${libelleSemaine}`)}"${libres.length ? '' : ' disabled'}>S${numeroSemaine(lundi)}</button>`;
+    lignes += semaine.map((k) => {
+      if (!k) return '<span aria-hidden="true"></span>';
+      const fermee = ferme(k);
+      const libelle = Conges.libelleDates({ debut: k }) + (fermee ? ', déjà fermé' : '');
+      return `<button type="button" class="cal-jour${k === aujourdhui ? ' aujourdhui' : ''}${fermee ? ' conge-ferme' : ''}" data-action="fermeture-jour" data-val="${k}" aria-pressed="${choisis.has(k)}" aria-label="${esc(libelle)}"${k < aujourdhui || fermee ? ' disabled' : ''}>${Number(k.slice(8, 10))}</button>`;
+    }).join('');
+  }
+  const plages = plagesDesJours(f.jours);
+  const resume = f.jours.length
+    ? `${f.jours.length} jour${f.jours.length > 1 ? 's' : ''} choisi${f.jours.length > 1 ? 's' : ''}, en ${plages.length} période${plages.length > 1 ? 's' : ''}.`
+    : 'Aucun jour choisi pour le moment.';
+  return `
+    <div class="cal conge-calendrier fermeture-calendrier">
+      <div class="cal-entete">
+        <button type="button" class="cal-nav" data-action="fermeture-mois" data-val="-1" aria-label="Mois précédent"${f.mois <= aujourdhui.slice(0, 7) ? ' disabled' : ''}>‹</button>
+        <p>${esc(Conges.MOIS_LONGS[mois - 1])} ${annee}</p>
+        <button type="button" class="cal-nav" data-action="fermeture-mois" data-val="1" aria-label="Mois suivant">›</button>
+      </div>
+      <div class="cal-grille">
+        <span class="cal-titre" aria-hidden="true">Sem.</span>
+        ${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j) => `<span class="cal-titre" aria-hidden="true">${j}</span>`).join('')}
+        ${lignes}
+      </div>
+      <p class="meta fermeture-resume">${resume} Les jours hachurés sont déjà fermés.</p>
+      <button type="button" class="btn petit secondaire" data-action="fermeture-effacer"${f.jours.length ? '' : ' disabled'}>Effacer la sélection</button>
+    </div>`;
+}
+function redessinerCalendrierFermeture() {
+  const zone = document.getElementById('zone-calendrier-fermeture');
+  if (zone) zone.innerHTML = calendrierFermeture(etat.fermetureCache ?? []);
+}
+function toggleJourFermeture(k) {
+  const f = fermetureEtat();
+  f.jours = f.jours.includes(k) ? f.jours.filter((j) => j !== k) : [...f.jours, k].sort();
+}
+// Toucher le numéro d’une semaine : si toute sa partie libre est déjà choisie, elle est retirée ; sinon elle est choisie.
+function toggleSemaineFermeture(lundi) {
+  const f = fermetureEtat();
+  const ferme = fermeDans(etat.fermetureCache ?? []);
+  const aujourdhui = aujourdhuiIso();
+  const libres = joursEntre(lundi, ajouterJours(lundi, 6)).filter((k) => k >= aujourdhui && !ferme(k));
+  if (libres.length === 0) return;
+  f.jours = libres.every((k) => f.jours.includes(k))
+    ? f.jours.filter((j) => !libres.includes(j))
+    : [...new Set([...f.jours, ...libres])].sort();
 }
 
 // L’alerte part après l’enregistrement : si elle échoue, la demande ou la réponse reste enregistrée.
@@ -2824,20 +2921,41 @@ async function envoyerCongeDepuisFormulaire(fd) {
   await afficherOnglet();
 }
 
-// Fermeture d’une période : date, motif, et le choix « prévenir » (alerte à tout le personnel).
+// Fermeture des jours choisis : chaque suite de jours devient une période, et une semaine complète n’en fait qu’une.
+// Une seule alerte part pour l’ensemble : elle ne détaille pas les dates, l’appli les montre à chacun.
 async function fermerPeriodeDepuisFormulaire(fd) {
-  const debut = String(fd.get('debut') ?? '');
-  const fin = String(fd.get('fin') ?? '') || debut;
+  const f = fermetureEtat();
   const motif = texte(fd.get('motif'));
   const prevenir = fd.get('prevenir') === 'on';
-  if (!debut) throw new Error('Choisissez le premier jour de la fermeture.');
-  if (fin < debut) throw new Error('La date de fin doit être le jour du début ou après.');
+  const aujourdhui = aujourdhuiIso();
+  const jours = f.jours.filter((k) => k >= aujourdhui);
+  if (jours.length === 0) throw new Error('Touchez au moins un jour à fermer, puis validez.');
   if (!motif) throw new Error('Écrivez le motif de la fermeture.');
-  const id = await etat.api.fermerPeriode({ debut, fin, motif, prevenir });
-  let message = prevenir ? 'Période fermée. Le personnel est prévenu.' : 'Période fermée. Les salariés voient seulement les jours hachurés.';
+  const crees = [];
+  let erreur = null;
+  for (const plage of plagesDesJours(jours)) {
+    try {
+      const id = await etat.api.fermerPeriode({ ...plage, motif, prevenir });
+      crees.push({ ...plage, id });
+    } catch (e) {
+      erreur = e;
+      break;
+    }
+  }
+  if (crees.length === 0) throw erreur;
+  // Les jours enregistrés sortent de la sélection ; si une suite a échoué, ses jours restent choisis.
+  const fermes = new Set(crees.flatMap((p) => joursEntre(p.debut, p.fin)));
+  f.jours = f.jours.filter((k) => !fermes.has(k));
+  const nJours = fermes.size;
+  const bilan = `${nJours} jour${nJours > 1 ? 's' : ''} fermé${nJours > 1 ? 's' : ''}, en ${crees.length} période${crees.length > 1 ? 's' : ''}.`;
+  let message = prevenir ? `${bilan} Le personnel est prévenu.` : `${bilan} Les salariés voient seulement les jours hachurés.`;
   let type = 'succes';
-  if (prevenir && !(await alerterSansBloquer('fermeture', id))) {
-    message = 'Période fermée, mais l’alerte sur le téléphone n’a pas pu partir.';
+  if (prevenir && !(await alerterSansBloquer('fermeture', crees[0].id))) {
+    message = `${bilan} L’alerte sur le téléphone n’a pas pu partir.`;
+    type = 'erreur';
+  }
+  if (erreur) {
+    message += ` La suite n’a pas été fermée : ${erreur.message}`;
     type = 'erreur';
   }
   flash(message, type);
@@ -3083,6 +3201,22 @@ document.addEventListener('click', async (ev) => {
       case 'conge-jour':
         choisirJourConge(val);
         redessinerFormulaireConge();
+        break;
+      case 'fermeture-mois':
+        decalerMois(fermetureEtat(), Number(val));
+        redessinerCalendrierFermeture();
+        break;
+      case 'fermeture-jour':
+        toggleJourFermeture(val);
+        redessinerCalendrierFermeture();
+        break;
+      case 'fermeture-semaine':
+        toggleSemaineFermeture(val);
+        redessinerCalendrierFermeture();
+        break;
+      case 'fermeture-effacer':
+        fermetureEtat().jours = [];
+        redessinerCalendrierFermeture();
         break;
       case 'conge-effacer':
         Object.assign(brouillonConge(), { debut: '', fin: '' });

@@ -434,6 +434,15 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .conge-calendrier .cal-jour.conge-dans { background: var(--violet-clair); border-color: var(--violet-clair); }
 .conge-calendrier .cal-jour.conge-ferme { background: repeating-linear-gradient(45deg, #f1f2f5 0 6px, #d9dde5 6px 8px); color: #5b6470; }
 .conge-calendrier .cal-jour[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: #fff; }
+/* Périodes fermées : une colonne de numéros de semaine à gauche des jours, qui choisit la semaine entière */
+.fermeture-calendrier .cal-grille { grid-template-columns: 2.6rem repeat(7, minmax(0, 1fr)); }
+.fermeture-calendrier .cal-semaine {
+  min-height: 40px; padding: 0; border: 1px solid var(--violet-clair); border-radius: 8px; background: var(--blanc);
+  color: var(--violet-fonce); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.fermeture-calendrier .cal-semaine[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: #fff; }
+.fermeture-calendrier .cal-semaine:disabled { border-color: transparent; background: transparent; color: #aab1bd; font-weight: 400; cursor: default; }
+.fermeture-resume { margin: 0; }
 /* Bandeau des alertes, en tête d’Info CSE : une carte tant que le téléphone n’est pas abonné, une ligne ensuite */
 .bandeau-alertes { background: var(--violet-clair); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; display: grid; gap: 8px; justify-items: start; }
 .bandeau-alertes p { margin: 0; }

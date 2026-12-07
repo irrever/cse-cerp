@@ -7,10 +7,30 @@ import { proposerInstallation } from './installation.js';
 // et Supabase (réel). Le reste de l'application ne change pas.
 
 const ROLES = { salarie: 'Salarié', editeur: 'Élu éditeur', admin: 'Administrateur' };
+// Statut du personnel : la fonction exercée dans l’entreprise. La personne le choisit à la création de son compte,
+// un administrateur peut le modifier dans « Salariés ». Même liste que supabase/functions/_shared/statuts.ts.
+const STATUTS = {
+  chauffeur_livreur: 'Chauffeur-livreur',
+  chef_equipe: 'Chef d’équipe',
+  commercial: 'Commercial',
+  directeur: 'Directeur',
+  pharmacien: 'Pharmacien',
+  preparateur_commandes: 'Préparateur de commandes',
+  receptionnaire: 'Réceptionnaire',
+  responsable_exploitation: 'Responsable d’exploitation',
+  responsable_pharmacien: 'Responsable pharmacien',
+  secretaire: 'Secrétaire',
+  standardiste: 'Standardiste',
+};
+const estStatut = (v) => Object.prototype.hasOwnProperty.call(STATUTS, v);
+// Options du menu « Statut ». « premiere » ajoute une ligne vide en tête (« Non renseigné » dans la liste).
+const optionsStatuts = (valeur = '', premiere = null) => (premiere === null ? '' : `<option value="" ${valeur ? '' : 'selected'}>${esc(premiere)}</option>`)
+  + Object.entries(STATUTS).map(([v, l]) => `<option value="${v}" ${valeur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
 const SUJETS = { droit_travail: 'Droit du travail', fiche_paie: 'Fiche de paie', autre: 'Autre sujet' };
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ECHEC_CONNEXION = 'Nom, prénom ou code incorrect.';
 const REFUS_INSCRIPTION = 'Inscription impossible : vérifiez votre nom et votre prénom, ou demandez à un administrateur de vérifier la liste du personnel. Si vous avez déjà un compte, connectez-vous.';
+const MSG_STATUT = 'Choisissez votre statut dans la liste.';
 const MSG_DEJA_REPONDU = 'Cette demande a déjà reçu une réponse.';
 const MSG_PIECE_TROP_GROSSE = 'La pièce jointe dépasse 5 Mo. Prenez une photo plus petite ou un PDF plus léger.';
 const PIECE_MAX = 5 * 1024 * 1024; // même limite que le bucket « pieces-jointes » de la base
@@ -129,16 +149,16 @@ const visuel = (titre, sous, couleur) => {
 
 function semerDemo() {
   // Une personne de la liste : inscrite (code 123456) ou pas encore inscrite.
-  const membre = (id, nom, prenom, role, inscrit) => ({
-    id, identifiant: identifiantDe(nom, prenom), nom, prenom, role, actif: true,
+  const membre = (id, nom, prenom, role, inscrit, statut = null) => ({
+    id, identifiant: identifiantDe(nom, prenom), nom, prenom, role, actif: true, statut_personnel: statut,
     inscrit, code: inscrit ? '123456' : null, cree_le: '2026-11-02T09:00:00.000Z',
   });
   const d = {
     session: null,
     membres: [
-      membre('demo-admin', 'Démo', 'Administrateur', 'admin', true),
-      membre('demo-editeur', 'Démo', 'Élu éditeur', 'editeur', true),
-      membre('demo-salarie', 'Démo', 'Salarié', 'salarie', true),
+      membre('demo-admin', 'Démo', 'Administrateur', 'admin', true, 'directeur'),
+      membre('demo-editeur', 'Démo', 'Élu éditeur', 'editeur', true, 'commercial'),
+      membre('demo-salarie', 'Démo', 'Salarié', 'salarie', true, 'preparateur_commandes'),
       membre('demo-lea', 'Dupont', 'Léa', 'salarie', false),
     ],
     destinataires: ['demo-admin'],
@@ -281,12 +301,14 @@ function apiDemo() {
       ecrireDemo(d);
       return publique(m);
     },
-    async inscrire(nom, prenom, code) {
+    async inscrire(nom, prenom, code, statut) {
       const d = lireDemo();
+      if (!estStatut(statut)) throw new Error(MSG_STATUT);
       const identifiant = identifiantDe(nom, prenom);
       const m = identifiant && d.membres.find((x) => x.identifiant === identifiant);
       if (!m || m.inscrit || !m.actif) throw new Error(REFUS_INSCRIPTION);
       m.code = nettoyer(code);
+      m.statut_personnel = statut;
       m.inscrit = true;
       d.session = m.id;
       ecrireDemo(d);
@@ -380,6 +402,13 @@ function apiDemo() {
       exigerAdmin(d);
       if (id === d.session) throw new Error('Vous ne pouvez pas modifier votre propre rôle.');
       trouver(d, id).role = role;
+      ecrireDemo(d);
+    },
+    async changerStatutPersonnel(id, statut) {
+      const d = lireDemo();
+      exigerAdmin(d);
+      if (statut && !estStatut(statut)) throw new Error('Statut inconnu.');
+      trouver(d, id).statut_personnel = statut || null;
       ecrireDemo(d);
     },
     async changerStatut(id, actif) {
@@ -588,8 +617,8 @@ function apiSupabase(sb) {
       if (error) throw new Error(ECHEC_CONNEXION);
       return moi();
     },
-    async inscrire(nom, prenom, code) {
-      const { error } = await sb.functions.invoke('inscrire', { body: { nom, prenom, code } });
+    async inscrire(nom, prenom, code, statut) {
+      const { error } = await sb.functions.invoke('inscrire', { body: { nom, prenom, code, statut } });
       if (error) throw new Error(await messageErreur(error));
       // Le compte existe : on ouvre la session tout de suite, sur ce téléphone.
       const { error: erreurConnexion } = await sb.auth.signInWithPassword({ email: courriel(nom, prenom), password: code });
@@ -722,6 +751,7 @@ function apiSupabase(sb) {
     reinitialiser: (id) => fonction('reinitialiser', { membre_id: id }),
     changerRole: (id, role) => fonction('role', { membre_id: id, role }),
     changerStatut: (id, actif) => fonction('statut', { membre_id: id, actif }),
+    changerStatutPersonnel: (id, statut) => fonction('statut_personnel', { membre_id: id, statut }),
     supprimerMembre: (id) => fonction('supprimer', { membre_id: id }),
   };
 }
@@ -1099,10 +1129,16 @@ function vueInscription() {
   ${enteteEcran()}
   <section class="connexion sous-entete">
     <h2>Créer mon compte</h2>
-    <p class="muet">Indiquez votre nom et votre prénom, tels qu’ils figurent sur la liste du personnel. Puis choisissez votre code personnel à 6 chiffres : il vous servira à vous reconnecter. Ne le communiquez à personne.</p>
+    <p class="muet">Indiquez votre nom et votre prénom, tels qu’ils figurent sur la liste du personnel. Choisissez ensuite votre statut, c’est-à-dire votre fonction dans l’entreprise, puis votre code personnel à 6 chiffres : il vous servira à vous reconnecter. Ne le communiquez à personne.</p>
     <form class="formulaire" data-form="inscription">
       <label>Nom <input name="nom" autocomplete="family-name" autocapitalize="words" required></label>
       <label>Prénom <input name="prenom" autocomplete="given-name" autocapitalize="words" required></label>
+      <label>Votre statut
+        <select name="statut" required>
+          <option value="" disabled selected>Choisissez dans la liste</option>
+          ${optionsStatuts()}
+        </select>
+      </label>
       <label>Code personnel (6 chiffres)
         <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required>
       </label>
@@ -1949,17 +1985,17 @@ async function vueMembres() {
   <section class="bloc">
     <h2>Salariés (${etat.membres.length})</h2>
     <p class="meta">${sansCompte} personne(s) n’ont pas encore créé leur compte. Ouvrez une ligne pour voir les actions sur la personne, dont la désignation pour recevoir les demandes du personnel. Un administrateur ne lit ces demandes que s’il est lui-même désigné.</p>
-    <input class="recherche" type="search" data-input="filtre" value="${esc(etat.filtre)}" placeholder="Nom, prénom ou rôle" aria-label="Rechercher dans les personnes" autocomplete="off">
+    <input class="recherche" type="search" data-input="filtre" value="${esc(etat.filtre)}" placeholder="Nom, prénom, rôle ou statut" aria-label="Rechercher dans les personnes" autocomplete="off">
     <div id="liste-membres">${listePersonnes()}</div>
   </section>`;
 }
 
 // Liste des personnes : une ligne par personne, qui s’ouvre pour afficher ses actions.
-// La recherche porte sur le nom, le prénom et le rôle, sans accents ni majuscules, dans l’ordre qu’on veut.
+// La recherche porte sur le nom, le prénom, le rôle et le statut, sans accents ni majuscules, dans l’ordre qu’on veut.
 function listePersonnes() {
   const mots = sansAccent(etat.filtre).split(/\s+/).filter(Boolean);
   const trouvees = etat.membres.filter((m) => {
-    const cible = sansAccent(`${m.nom} ${m.prenom} ${ROLES[m.role] ?? ''}`);
+    const cible = sansAccent(`${m.nom} ${m.prenom} ${ROLES[m.role] ?? ''} ${STATUTS[m.statut_personnel] ?? ''}`);
     return mots.every((mot) => cible.includes(mot));
   });
   if (!trouvees.length) return '<p class="muet">Aucune personne trouvée.</p>';
@@ -1981,7 +2017,7 @@ function ligneDePersonne(m) {
       <summary>
         <span class="identite">
           <span class="nom-complet"><strong>${esc(m.nom)}</strong> ${esc(m.prenom)}</span>
-          <span class="meta">${esc(ROLES[m.role] ?? '')}</span>
+          <span class="meta">${esc([ROLES[m.role], STATUTS[m.statut_personnel]].filter(Boolean).join(' · '))}</span>
         </span>
         <span class="etats">
           ${m.inscrit ? '<span class="pastille-ok etat-compte">Créé</span>' : '<span class="badge etat-compte">Pas encore créé</span>'}
@@ -1991,6 +2027,9 @@ function ligneDePersonne(m) {
       <div class="details-personne">
         <label class="champ-ligne">Rôle
           <select data-change="role" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>${roles}</select>
+        </label>
+        <label class="champ-ligne">Statut
+          <select data-change="statut" data-id="${esc(m.id)}">${optionsStatuts(m.statut_personnel, 'Non renseigné')}</select>
         </label>
         <label class="case-ligne">
           <input type="checkbox" data-change="destinataire" data-id="${esc(m.id)}" ${m.destinataire ? 'checked' : ''} ${m.inscrit ? '' : 'disabled'}>
@@ -2120,10 +2159,12 @@ async function traiter(form) {
     const nom = texte(fd.get('nom'));
     const prenom = texte(fd.get('prenom'));
     if (!nom || !prenom) throw new Error('Indiquez votre nom et votre prénom.');
+    const statut = String(fd.get('statut') ?? '');
+    if (!estStatut(statut)) throw new Error(MSG_STATUT);
     const code = lireCodePersonnel(fd);
     if (code !== String(fd.get('confirmation') ?? '').trim()) throw new Error('Les deux codes ne correspondent pas.');
     preferenceRester(true); // après la création, la personne reste connectée sur ce téléphone, comme auparavant
-    etat.membre = await etat.api.inscrire(nom, prenom, code);
+    etat.membre = await etat.api.inscrire(nom, prenom, code, statut);
     etat.ecran = 'connexion';
     flash('Votre compte est créé. Vous êtes connecté.');
     return rendre();
@@ -2353,11 +2394,14 @@ document.addEventListener('click', async (ev) => {
 
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
-  if (el.dataset.change !== 'role' && el.dataset.change !== 'destinataire') return;
+  if (!['role', 'statut', 'destinataire'].includes(el.dataset.change)) return;
   try {
     if (el.dataset.change === 'role') {
       await etat.api.changerRole(el.dataset.id, el.value);
       flash('Rôle mis à jour.');
+    } else if (el.dataset.change === 'statut') {
+      await etat.api.changerStatutPersonnel(el.dataset.id, el.value);
+      flash(el.value ? 'Statut mis à jour.' : 'Statut retiré.');
     } else {
       await etat.api.changerDestinataire(el.dataset.id, el.checked);
       flash(el.checked ? 'Personne désignée pour recevoir les demandes.' : 'Désignation retirée.');

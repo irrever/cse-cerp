@@ -2,6 +2,7 @@
 // La clé « service_role » n'est utilisée que côté serveur : elle n'est jamais envoyée au navigateur.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { identifiantDe } from '../_shared/identifiant.ts';
+import { STATUTS } from '../_shared/statuts.ts';
 
 const ROLES = ['salarie', 'editeur', 'admin'];
 const MAX_PAR_ENVOI = 100;
@@ -184,6 +185,17 @@ Deno.serve(async (req: Request) => {
           if (error) throw new Error(error.message);
         }
         const { error } = await admin.from('membres').update({ actif }).eq('id', p.id);
+        if (error) throw new Error(error.message);
+        return reponse({ ok: true });
+      }
+
+      case 'statut_personnel': {
+        // Le statut est la fonction exercée dans l'entreprise : il ne donne aucun droit. Vide = non renseigné.
+        const p = await cible(corps.membre_id);
+        if (!p) return reponse({ erreur: 'Personne introuvable.' }, 404);
+        const statut = corps.statut ? String(corps.statut) : null;
+        if (statut && !STATUTS.includes(statut)) return reponse({ erreur: 'Statut inconnu.' }, 400);
+        const { error } = await admin.from('membres').update({ statut_personnel: statut }).eq('id', p.id);
         if (error) throw new Error(error.message);
         return reponse({ ok: true });
       }

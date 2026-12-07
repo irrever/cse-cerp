@@ -4,6 +4,7 @@
 // La clé « service_role » n'est utilisée que côté serveur.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { identifiantDe } from '../_shared/identifiant.ts';
+import { STATUTS } from '../_shared/statuts.ts';
 
 const DOMAINE = 'cse.invalid'; // identique à domaineEmail dans web/config.js
 const LONGUEUR_MAX = 60;
@@ -33,11 +34,15 @@ Deno.serve(async (req: Request) => {
   const nom = String(corps.nom ?? '').trim();
   const prenom = String(corps.prenom ?? '').trim();
   const code = String(corps.code ?? '');
+  const statut = String(corps.statut ?? '');
   if (!nom || !prenom || nom.length > LONGUEUR_MAX || prenom.length > LONGUEUR_MAX) {
     return reponse({ erreur: REFUS }, 400);
   }
   if (!/^\d{6}$/.test(code)) {
     return reponse({ erreur: 'Le code personnel comporte exactement 6 chiffres.' }, 400);
+  }
+  if (!STATUTS.includes(statut)) {
+    return reponse({ erreur: 'Choisissez votre statut dans la liste.' }, 400);
   }
   const identifiant = identifiantDe(nom, prenom);
   if (!identifiant) return reponse({ erreur: REFUS }, 400);
@@ -66,9 +71,10 @@ Deno.serve(async (req: Request) => {
     if (erreurCompte || !cree?.user) return reponse({ erreur: REFUS }, 400);
 
     // 3. Rattachement seulement si la ligne est toujours libre. Sinon, le compte créé est retiré.
+    // Le statut choisi par la personne est enregistré dans la même écriture.
     const { data: rattachee, error: erreurRattachement } = await admin
       .from('membres')
-      .update({ user_id: cree.user.id })
+      .update({ user_id: cree.user.id, statut_personnel: statut })
       .eq('id', ligne.id)
       .is('user_id', null)
       .select('id');

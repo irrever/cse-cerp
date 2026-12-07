@@ -9,7 +9,7 @@ on:
     branches: [claude/upbeat-franklin-s5geff]
     paths: ['web/**', 'scripts/**', '.github/workflows/pages.yml']
   schedule:
-    - cron: '17 */6 * * *'  # toutes les six heures, en heure UTC
+    - cron: '23 */6 * * *'  # toutes les six heures, à la 23e minute, en heure UTC
   workflow_dispatch:
 
 permissions:

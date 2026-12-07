@@ -167,7 +167,7 @@ Deno.serve(async (req: Request) => {
           const { data: auteur, error: erreurAuteur } = await admin
             .from('membres').select('id').eq('id', demande.membre_id).eq('actif', true).maybeSingle();
           if (erreurAuteur) throw new Error(erreurAuteur.message);
-          if (auteur) envoyees = await envoyerA([auteur.id], TEXTES.reponse_conseil, LIEN_APPLI);
+          if (auteur && auteur.id !== moi.id) envoyees = await envoyerA([auteur.id], TEXTES.reponse_conseil, LIEN_APPLI);
         }
       }
     } else if (evenement === 'article') {

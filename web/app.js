@@ -2981,6 +2981,8 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'basculer':
         await etat.api.enregistrer(table, { id, publie: val === '1' });
+        // Publier un brouillon depuis la liste prévient aussi le personnel, comme la publication à l’enregistrement.
+        if (table === 'actualites' && val === '1') void alerterSansBloquer('article', id);
         flash(val === '1' ? 'Publié.' : 'Repassé en brouillon.');
         await afficherOnglet();
         break;

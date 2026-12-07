@@ -70,26 +70,29 @@ const versChampLocal = (iso) => {
 };
 const estEditeur = () => ['editeur', 'admin'].includes(etat.membre?.role);
 const estAdmin = () => etat.membre?.role === 'admin';
-// Message bref : un volet descend du haut de l’écran, reste le temps de le lire, puis remonte et disparaît seul.
-// Un nouveau message remplace celui qui est affiché. Le volet ne prend pas le toucher : l’écran reste utilisable.
+// Message bref : une page descend du haut de l’écran, reste le temps de la lire, puis remonte. Un nouveau message
+// remplace celui qui est affiché. Ni la page ni le texte ne prennent le toucher.
 let minuterieFlash = null;
 const flash = (message, type = 'succes') => {
   const texte = String(message ?? '');
-  document.querySelector('.volet-message')?.remove();
+  const zone = document.getElementById('zone-volet');
+  if (!zone) return;
   clearTimeout(minuterieFlash);
-  const bandeau = document.createElement('div');
-  bandeau.className = `volet-message volet-${type}`;
-  bandeau.setAttribute('role', type === 'erreur' ? 'alert' : 'status');
-  bandeau.textContent = texte;
-  document.body.append(bandeau);
-  void bandeau.offsetHeight; // le style de départ est calculé avant l’animation
-  bandeau.classList.add('visible');
+  zone.querySelectorAll('.feuille-message').forEach((ancien) => ancien.remove());
+  const page = document.createElement('div');
+  page.className = `feuille feuille-message feuille-${type}`;
+  page.setAttribute('role', type === 'erreur' ? 'alert' : 'status');
+  page.textContent = texte;
+  zone.append(page);
   const duree = Math.min(15000, Math.max(4000, 2500 + [...texte].length * 45));
-  minuterieFlash = setTimeout(() => {
-    bandeau.classList.remove('visible');
-    setTimeout(() => bandeau.remove(), 400);
-  }, duree);
+  minuterieFlash = setTimeout(() => retirerFeuille(page), duree);
 };
+
+// Une page qui a fini son temps remonte, puis disparaît.
+function retirerFeuille(page) {
+  page.classList.add('sort');
+  setTimeout(() => page.remove(), 450);
+}
 // Dates lues dans la base (microsecondes possibles), comparées en millisecondes. Une visite jamais faite a la valeur null : tout est nouveau.
 const millisecondes = (iso) => (iso ? Date.parse(String(iso).replace(/(\.\d{3})\d+/, '$1')) : -Infinity);
 const estNouvelle = (cree, vuAvant) => millisecondes(cree) > millisecondes(vuAvant);
@@ -1119,7 +1122,7 @@ function infosNonLues(avis) {
       action: 'Voir les demandes',
     });
   }
-  if (avis.congesReponses) {
+  if (avis.congesReponses && !estResponsable()) {
     const n = avis.congesReponses;
     infos.push({
       cle: 'conges-reponses',
@@ -1171,7 +1174,10 @@ function dessinerVolet() {
   const html = volet.ouvert ? leVolet(volet.infos) : '';
   if (html === volet.dessin) return; // déjà affiché tel quel : pas de nouvelle animation
   volet.dessin = html;
-  zone.innerHTML = html;
+  const ancien = zone.querySelector('.volet');
+  if (ancien && !html) { retirerFeuille(ancien); return; } // il remonte, comme une page
+  if (ancien) ancien.remove();
+  if (html) zone.insertAdjacentHTML('afterbegin', html); // les nouveautés restent au-dessus des messages
 }
 
 function fermerVolet() {
@@ -1188,7 +1194,7 @@ function reinitialiserVolet() {
 }
 
 const leVolet = (infos) => `
-  <section class="volet no-print" role="status">
+  <section class="feuille volet no-print" role="status">
     <div class="volet-lignes">
       ${infos.map((info) => `
       <div class="volet-ligne">
@@ -1311,7 +1317,7 @@ async function ouvrirOnglet(onglet) {
 function navigation(avis) {
   const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['conges', 'Congés'], ['questions', 'Conseil CSE']];
   const reponses = avis?.reponsesNouvelles ?? 0;
-  const aTraiterConges = (avis?.congesAValider ?? 0) + (avis?.congesReponses ?? 0);
+  const aTraiterConges = (avis?.congesAValider ?? 0) + (estResponsable() ? 0 : (avis?.congesReponses ?? 0));
   const nouvelles = etat.actusNouvelles ?? 0;
   return liste
     .map(([id, libelle]) => {
@@ -2492,7 +2498,7 @@ async function traiter(form) {
 // Demande de congé, suivi, réponse du responsable d’exploitation, périodes fermées et alertes sur le téléphone.
 // Les règles qui comptent sont dans la base (migration 0010) : elle recalcule le décompte et refuse ce qu’elle doit refuser.
 // web/conges.js sert à l’aperçu. Une seule réponse par demande : la première personne qui répond décide.
-const CONGE_RUBRIQUES = { demander: 'Demander', mes: 'Mes demandes', valider: 'À valider', fermetures: 'Périodes fermées' };
+const CONGE_RUBRIQUES = { demander: 'Demander', mes: 'Mes demandes', valider: 'Valider les congés', fermetures: 'Périodes fermées' };
 const STATUT_CONGE = {
   en_attente: ['En attente', 'attente'],
   accepte: ['Acceptée', 'acceptee'],
@@ -2644,12 +2650,13 @@ function redessinerFormulaireConge() {
 // Une rubrique charge ses données au moment où elle s’affiche.
 async function vueConges() {
   const responsable = estResponsable();
-  const rubriques = responsable ? ['demander', 'mes', 'valider', 'fermetures'] : ['demander', 'mes'];
+  // Le responsable d’exploitation ne fait pas de demande : il valide celles des salariés et gère les fermetures.
+  const rubriques = responsable ? ['valider', 'fermetures'] : ['demander', 'mes'];
   if (!etat.congesOnglet) {
     const avis = avisCourant ?? {};
-    etat.congesOnglet = responsable && avis.congesAValider ? 'valider' : avis.congesReponses ? 'mes' : 'demander';
+    etat.congesOnglet = responsable ? 'valider' : avis.congesReponses ? 'mes' : 'demander';
   }
-  if (!rubriques.includes(etat.congesOnglet)) etat.congesOnglet = 'demander';
+  if (!rubriques.includes(etat.congesOnglet)) etat.congesOnglet = rubriques[0];
   const vues = { demander: vueDemanderConge, mes: vueMesConges, valider: vueAValider, fermetures: vueFermetures };
   const corps = await vues[etat.congesOnglet]();
   const aValider = avisCourant?.congesAValider ?? 0;

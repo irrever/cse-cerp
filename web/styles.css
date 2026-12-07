@@ -120,21 +120,6 @@ input[type="checkbox"] { width: 22px; height: 22px; padding: 0; }
 .attention { color: #7c2d12; background: #fed7aa; padding: 10px 12px; border-radius: 10px; }
 .muet { color: var(--gris); }
 
-/* Messages brefs (flash dans app.js) : un volet descend du haut de l’écran, reste le temps de le lire, puis remonte
-   et disparaît seul. Il ne prend pas le toucher : la barre du haut reste utilisable pendant qu’il est affiché. */
-.volet-message {
-  position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 50%; z-index: 50;
-  box-sizing: border-box; width: min(calc(100% - 24px), 596px); padding: 12px 16px; border-radius: 14px;
-  background: var(--vert-clair); color: var(--vert); box-shadow: 0 8px 24px rgba(31, 58, 95, .25);
-  font-weight: 600; line-height: 1.35; text-align: center; pointer-events: none;
-  opacity: 0; transform: translate(-50%, calc(-100% - 24px));
-  transition: transform .35s ease, opacity .35s ease;
-}
-.volet-message.visible { opacity: 1; transform: translate(-50%, 0); }
-.volet-message.volet-erreur { background: var(--rouge-clair); color: var(--rouge); }
-.volet-message.volet-attention { background: #fed7aa; color: #7c2d12; }
-@media (prefers-reduced-motion: reduce) { .volet-message { transition: opacity .2s ease; } }
-
 .bandeau-demo {
   background: var(--ambre); color: #5c3b00;
   padding: 8px 16px; font-size: 14px; text-align: center;
@@ -255,17 +240,31 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .enveloppe[aria-pressed="true"] .compteur { background: var(--rouge); color: #fff; }
 /* Avis : enveloppes du haut, à gauche (réponse reçue, boîte des personnes désignées). L’emplacement reste réservé sans enveloppe, pour que Salariés garde sa place. */
 #zone-enveloppes { display: flex; gap: 6px; min-height: 46px; }
-/* Volet d'information : il apparaît en bas, au-dessus de la barre, quand une réponse ou une question arrive, puis se
-   referme seul ou à la demande. Il ne bloque pas l'écran : seuls ses boutons répondent. */
+/* Feuilles d’information : une page descend du haut de l’écran, reste le temps de la lire, puis remonte et disparaît.
+   Les messages brefs et le volet des nouveautés (bleu, avec ses boutons) suivent le même mouvement. Seuls les boutons
+   du volet répondent au toucher : le reste laisse passer le doigt. */
 #zone-volet {
-  position: fixed; left: 0; right: 0; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 6;
+  position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); z-index: 30;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 0 12px; pointer-events: none;
 }
-.volet {
-  display: flex; align-items: flex-start; gap: 10px; max-width: 596px; margin: 0 auto; padding: 12px 10px 12px 14px;
-  border-radius: 14px; background: var(--bleu); color: #fff; box-shadow: 0 8px 24px rgba(31, 58, 95, .35);
-  pointer-events: none; animation: volet-entree .25s ease-out;
+.feuille {
+  box-sizing: border-box; width: 100%; max-width: 596px; border-radius: 0 0 18px 18px;
+  box-shadow: 0 10px 26px rgba(31, 58, 95, .22);
+  animation: feuille-descend .5s cubic-bezier(.22, 1, .36, 1) both;
 }
+.feuille.sort { animation: feuille-remonte .42s cubic-bezier(.64, 0, .78, 0) both; }
+.feuille-message { padding: 12px 16px; font-weight: 600; line-height: 1.35; text-align: center; }
+.feuille-succes { background: var(--vert-clair); color: var(--vert); }
+.feuille-erreur { background: var(--rouge-clair); color: var(--rouge); }
+.feuille-attention { background: #fed7aa; color: #7c2d12; }
+.volet {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 10px 12px 14px;
+  background: var(--bleu); color: #fff; pointer-events: none;
+}
+@keyframes feuille-descend { from { transform: translateY(-100%); } to { transform: none; } }
+@keyframes feuille-remonte { from { transform: none; } to { transform: translateY(-100%); } }
+@media (prefers-reduced-motion: reduce) { .feuille, .feuille.sort { animation-duration: .01s; } }
 .volet button { pointer-events: auto; }
 .volet-lignes { flex: 1; min-width: 0; display: grid; gap: 10px; }
 .volet-ligne { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
@@ -275,11 +274,6 @@ details[open] > summary::after { transform: rotate(-135deg); }
   border-radius: 10px; background: rgba(255, 255, 255, .16); color: #fff; cursor: pointer;
 }
 .volet-fermer svg { display: block; }
-@keyframes volet-entree {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) { .volet { animation: none; } }
 
 /* Fenêtre d’installation : feuille qui monte du bas de l’écran (installation.js), au-dessus de tout le reste */
 .installation { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; }

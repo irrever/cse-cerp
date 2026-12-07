@@ -711,7 +711,7 @@ function apiDemo() {
       const libelle = String(motif ?? '').trim();
       if (!debut || !fin || fin < debut) throw new Error('La date de fin doit être le jour du début ou après.');
       if (fin < aujourdhuiCle()) throw new Error('Cette période est déjà passée.');
-      if ([...libelle].length < 1 || [...libelle].length > 300) throw new Error('Écrivez le motif de la fermeture (300 caractères au maximum).');
+      if ([...libelle].length > 300) throw new Error('Le motif dépasse 300 caractères.');
       const periode = {
         id: aleatoire(20).toLowerCase(), debut, fin, motif: libelle, prevenir: prevenir === true, cree_par: m.id,
         cree_le: new Date().toISOString(), alerte_le: null, rouverte_le: null,
@@ -2749,7 +2749,7 @@ async function vueAValider() {
 const cartePeriode = (p) => `
   <article class="carte conge-carte">
     <h2>${esc(Conges.libelleDates({ debut: p.debut, fin: p.fin }))}</h2>
-    <p>${esc(p.motif ?? '')}</p>
+    <p>${p.motif ? esc(p.motif) : '<span class="muet">Sans motif.</span>'}</p>
     <p class="meta">${p.prevenir
       ? (p.prevenu_le ? `Personnel prévenu le ${esc(dateHeure(p.prevenu_le))}.` : 'Personnel à prévenir : l’alerte n’est pas encore partie.')
       : 'Personnel non prévenu : les salariés voient seulement les jours hachurés.'}</p>
@@ -2765,7 +2765,7 @@ async function vueFermetures() {
       <p class="meta">Touchez les jours à fermer, un par un, ou le numéro de la semaine (à gauche) pour toute la semaine, puis validez. Les dates fermées ne peuvent plus être demandées. Le motif n’est montré au personnel que si vous le prévenez.</p>
       <form class="formulaire" data-form="fermer-periode" novalidate>
         <div id="zone-calendrier-fermeture">${calendrierFermeture(periodes)}</div>
-        <label>Motif <textarea name="motif" rows="2" maxlength="300" required></textarea></label>
+        <label>Motif (facultatif) <textarea name="motif" rows="2" maxlength="300"></textarea></label>
         <label class="case"><input type="checkbox" name="prevenir"> Prévenir tout le personnel (alerte sur le téléphone)</label>
         <p class="message" aria-live="polite"></p>
         <button class="btn" type="submit">Fermer les jours choisis</button>
@@ -2930,7 +2930,6 @@ async function fermerPeriodeDepuisFormulaire(fd) {
   const aujourdhui = aujourdhuiIso();
   const jours = f.jours.filter((k) => k >= aujourdhui);
   if (jours.length === 0) throw new Error('Touchez au moins un jour à fermer, puis validez.');
-  if (!motif) throw new Error('Écrivez le motif de la fermeture.');
   const crees = [];
   let erreur = null;
   for (const plage of plagesDesJours(jours)) {

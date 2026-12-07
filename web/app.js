@@ -39,7 +39,7 @@ const PIECE_LARGEUR_MAX = 2000; // une photo est réduite à 2000 px avant envoi
 const app = document.getElementById('app');
 const etat = {
   api: null, membre: null, ecran: 'connexion', onglet: 'actus', filtre: '',
-  affiche: false, edition: null, flash: null, cache: {}, membres: [],
+  affiche: false, edition: null, cache: {}, membres: [],
   ouvertes: new Set(), // lignes et blocs repliés dans « Salariés », gardés entre deux affichages
   vuAvant: { reponses: null, questions: null }, // visite précédente de « Mes demandes » et de la boîte : ce qui est arrivé depuis est « Nouvelle »
   dispo: null, // choix du petit calendrier des disponibilités, dans le formulaire de question (voir dispoEtat)
@@ -70,7 +70,26 @@ const versChampLocal = (iso) => {
 };
 const estEditeur = () => ['editeur', 'admin'].includes(etat.membre?.role);
 const estAdmin = () => etat.membre?.role === 'admin';
-const flash = (message, type = 'succes') => { etat.flash = { message, type }; };
+// Message bref : un volet descend du haut de l’écran, reste le temps de le lire, puis remonte et disparaît seul.
+// Un nouveau message remplace celui qui est affiché. Le volet ne prend pas le toucher : l’écran reste utilisable.
+let minuterieFlash = null;
+const flash = (message, type = 'succes') => {
+  const texte = String(message ?? '');
+  document.querySelector('.volet-message')?.remove();
+  clearTimeout(minuterieFlash);
+  const bandeau = document.createElement('div');
+  bandeau.className = `volet-message volet-${type}`;
+  bandeau.setAttribute('role', type === 'erreur' ? 'alert' : 'status');
+  bandeau.textContent = texte;
+  document.body.append(bandeau);
+  void bandeau.offsetHeight; // le style de départ est calculé avant l’animation
+  bandeau.classList.add('visible');
+  const duree = Math.min(15000, Math.max(4000, 2500 + [...texte].length * 45));
+  minuterieFlash = setTimeout(() => {
+    bandeau.classList.remove('visible');
+    setTimeout(() => bandeau.remove(), 400);
+  }, duree);
+};
 // Dates lues dans la base (microsecondes possibles), comparées en millisecondes. Une visite jamais faite a la valeur null : tout est nouveau.
 const millisecondes = (iso) => (iso ? Date.parse(String(iso).replace(/(\.\d{3})\d+/, '$1')) : -Infinity);
 const estNouvelle = (cree, vuAvant) => millisecondes(cree) > millisecondes(vuAvant);
@@ -1340,15 +1359,13 @@ function majBarre() {
 async function afficherOnglet() {
   const zone = document.getElementById('contenu');
   if (!zone) return;
-  const notice = etat.flash ? `<p class="${etat.flash.type}">${esc(etat.flash.message)}</p>` : '';
-  etat.flash = null;
-  zone.innerHTML = `${notice}<p class="muet">Chargement…</p>`;
+  zone.innerHTML = '<p class="muet">Chargement…</p>';
   try {
-    zone.innerHTML = notice + (await VUES[etat.onglet]());
+    zone.innerHTML = await VUES[etat.onglet]();
     if (etat.onglet === 'info') actualiserInfos();
     if (etat.onglet === 'actus') majBarre(); // la liste montrée est vue : la pastille s'éteint
   } catch (e) {
-    zone.innerHTML = `${notice}<p class="erreur">${esc(e.message)}</p>`;
+    zone.innerHTML = `<p class="erreur">${esc(e.message)}</p>`;
   }
 }
 
@@ -2594,8 +2611,8 @@ function formulaireConge() {
       </div>
       <p class="conge-titre">Durée de l’absence</p>
       <div class="conge-types" role="group" aria-label="Durée de l’absence">
-        <button type="button" class="conge-type" data-action="conge-mode" data-val="journee" aria-pressed="${!c.partielle}">Journée ou plusieurs jours</button>
-        <button type="button" class="conge-type" data-action="conge-mode" data-val="heures" aria-pressed="${c.partielle}">Quelques heures, un seul jour</button>
+        <button type="button" class="conge-type" data-action="conge-mode" data-val="journee" aria-pressed="${!c.partielle}">Jours entiers, un ou plusieurs</button>
+        <button type="button" class="conge-type" data-action="conge-mode" data-val="heures" aria-pressed="${c.partielle}">Quelques heures dans la journée</button>
       </div>
       ${calendrierConge(periodes, c)}
       ${c.partielle ? `
@@ -2866,13 +2883,11 @@ document.addEventListener('submit', async (ev) => {
   if (!form.dataset.form) return;
   ev.preventDefault();
   const bouton = form.querySelector('button[type="submit"]');
-  const message = form.querySelector('.message');
-  if (message) { message.textContent = ''; message.className = 'message'; }
   if (bouton) bouton.disabled = true;
   try {
     await traiter(form);
   } catch (e) {
-    if (message) { message.textContent = e.message; message.className = 'message erreur'; }
+    flash(e.message, 'erreur');
     if (bouton) bouton.disabled = false;
   }
 });
@@ -2899,12 +2914,11 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
-        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, flash: null, filtre: '', ouvertes: new Set(), vuAvant: { reponses: null, questions: null }, dispo: null, conge: null, congesOnglet: null, congeCache: null });
+        Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, filtre: '', ouvertes: new Set(), vuAvant: { reponses: null, questions: null }, dispo: null, conge: null, congesOnglet: null, congeCache: null });
         dernierAvis = '';
         await rendre();
         break;
       case 'partager-lien': {
-        const zone = document.getElementById('message-lien');
         try {
           await navigator.share({
             title: CONFIG.nomAppli,
@@ -2912,17 +2926,16 @@ document.addEventListener('click', async (ev) => {
             url: lienInscription(),
           });
         } catch (e) {
-          if (e.name !== 'AbortError' && zone) zone.textContent = 'Envoi impossible : copiez le lien.';
+          if (e.name !== 'AbortError') flash('Envoi impossible : copiez le lien.', 'erreur');
         }
         break;
       }
       case 'copier-lien': {
-        const zone = document.getElementById('message-lien');
         try {
           await navigator.clipboard.writeText(lienInscription());
-          if (zone) zone.textContent = 'Lien copié.';
+          flash('Lien copié.');
         } catch (_) {
-          if (zone) zone.textContent = 'Copie impossible : sélectionnez le lien sous le QR code.';
+          flash('Copie impossible : sélectionnez le lien sous le QR code.', 'erreur');
         }
         break;
       }
@@ -3049,7 +3062,7 @@ document.addEventListener('click', async (ev) => {
         redessinerFormulaireConge();
         break;
       case 'conge-mode':
-        // Journée ou plusieurs jours : pas d’heures. Quelques heures : un seul jour, les heures se choisissent ensuite.
+        // Jours entiers : pas d’heures. Quelques heures dans la journée : les heures se choisissent ensuite.
         Object.assign(brouillonConge(), val === 'heures'
           ? { partielle: true, fin: '' }
           : { partielle: false, heureDebut: '', heureFin: '' });

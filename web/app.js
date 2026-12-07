@@ -2513,13 +2513,14 @@ const octetsDeCle = (texte) => {
 
 // Brouillon de la demande, gardé entre deux affichages (comme le calendrier des disponibilités).
 function brouillonConge() {
-  etat.conge ??= { type: 'payes', debut: '', fin: '', heureDebut: '', heureFin: '', motif: '', mois: aujourdhuiIso().slice(0, 7) };
+  etat.conge ??= { type: 'payes', debut: '', fin: '', heureDebut: '', heureFin: '', partielle: false, motif: '', mois: aujourdhuiIso().slice(0, 7) };
   return etat.conge;
 }
 // Premier jour touché : il ouvre la période ; le suivant la ferme. Toucher avant le début déplace le début.
+// Quelques heures (partielle) : un seul jour, celui qu’on touche.
 function choisirJourConge(k) {
   const c = brouillonConge();
-  if (!c.debut || c.fin || k < c.debut) {
+  if (c.partielle || !c.debut || c.fin || k < c.debut) {
     c.debut = k;
     c.fin = '';
   } else {
@@ -2560,39 +2561,55 @@ function calendrierConge(periodes, c) {
         ${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j) => `<span class="cal-titre" aria-hidden="true">${j}</span>`).join('')}
         ${cases}
       </div>
-      <p class="meta">Touchez le premier jour, puis le dernier. Hachurés : fermés aux congés. Les week-ends et jours fériés ne sont pas comptés.</p>
+      <p class="meta">${c.partielle
+        ? 'Touchez le jour de l’absence. Hachurés : fermés aux congés.'
+        : 'Touchez le premier jour, puis le dernier. Hachurés : fermés aux congés. Les week-ends et jours fériés ne sont pas comptés.'}</p>
       <button type="button" class="btn petit secondaire" data-action="conge-effacer">Effacer la sélection</button>
     </div>`;
 }
 
-// Formulaire : type, calendrier, heures facultatives (premier et dernier jour), motif, décompte, envoi.
+// Heures au menu : la première ligne ne donne aucune heure, pour que personne ne parte avec une heure qu’il n’a pas choisie.
+const optionsHeuresConge = (valeur) => `<option value="" ${valeur ? '' : 'selected'}>Choisir l’heure</option>`
+  + Conges.HEURES.map((h) => `<option value="${h.valeur}" ${valeur === h.valeur ? 'selected' : ''}>${esc(h.libelle)}</option>`).join('');
+
+// Formulaire : type de congé, durée (journée ou quelques heures), calendrier, heures (quelques heures seulement), motif, décompte, envoi.
 function formulaireConge() {
   const c = brouillonConge();
   const { periodes = [], demandes = [] } = etat.congeCache ?? {};
   const fin = c.fin || c.debut;
   const bilan = Conges.bilanDemande({
-    debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin,
+    debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin, partielle: c.partielle,
     aujourdhui: aujourdhuiIso(), ferme: fermeDans(periodes), chevauche: chevaucheDans(demandes),
   });
+  // Une heure qui reste à choisir n’est pas une erreur : le message reste neutre.
+  const enAttente = c.partielle && (!c.heureDebut || !c.heureFin);
   const recap = !bilan.erreur
     ? `<p class="conge-recap">${esc(Conges.libelleDates({ debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin }))} : <strong>${esc(Conges.libelleJours(bilan.nombre))}</strong></p>`
-    : `<p class="${c.debut ? 'erreur' : 'meta'}">${esc(bilan.erreur)}</p>`;
+    : `<p class="${c.debut && !enAttente ? 'erreur' : 'meta'}">${esc(bilan.erreur)}</p>`;
   return `
     <form class="formulaire conge-formulaire" data-form="conge" novalidate>
+      <p class="conge-titre">Type de congé</p>
       <div class="conge-types" role="group" aria-label="Type de congé">
         ${Object.entries(Conges.TYPES_CONGE).map(([val, libelle]) => `<button type="button" class="conge-type" data-action="conge-type" data-val="${val}" aria-pressed="${c.type === val}">${esc(libelle)}</button>`).join('')}
       </div>
+      <p class="conge-titre">Durée de l’absence</p>
+      <div class="conge-types" role="group" aria-label="Durée de l’absence">
+        <button type="button" class="conge-type" data-action="conge-mode" data-val="journee" aria-pressed="${!c.partielle}">Journée ou plusieurs jours</button>
+        <button type="button" class="conge-type" data-action="conge-mode" data-val="heures" aria-pressed="${c.partielle}">Quelques heures, un seul jour</button>
+      </div>
       ${calendrierConge(periodes, c)}
+      ${c.partielle ? `
       <div class="conge-heures" role="group" aria-labelledby="conge-heures-titre">
-        <p class="conge-titre" id="conge-heures-titre">Heures d’absence (facultatif)</p>
+        <p class="conge-titre" id="conge-heures-titre">Heures d’absence</p>
         <label>Absent de
-          <input type="time" name="heure_debut" value="${esc(c.heureDebut)}" min="05:00" max="20:30" step="900" data-conge="champ" data-val="heureDebut">
+          <select name="heure_debut" data-conge="champ" data-val="heureDebut">${optionsHeuresConge(c.heureDebut)}</select>
         </label>
         <label>Jusqu’à
-          <input type="time" name="heure_fin" value="${esc(c.heureFin)}" min="05:00" max="20:30" step="900" data-conge="champ" data-val="heureFin">
+          <select name="heure_fin" data-conge="champ" data-val="heureFin">${optionsHeuresConge(c.heureFin)}</select>
         </label>
-        <p class="meta">Vide : journée entière. Pour une absence partielle, donnez l’heure de début et l’heure de fin, de 5 h 00 à 20 h 30, au quart d’heure, sur une seule journée.</p>
-      </div>
+        <p class="meta">De 5 h 00 à 20 h 30, au quart d’heure, pour ce seul jour.</p>
+        <button type="button" class="btn petit secondaire" data-action="conge-heures-effacer">Effacer les heures</button>
+      </div>` : ''}
       <label>Motif (facultatif)
         <textarea name="motif" rows="2" maxlength="500" data-conge="champ" data-val="motif">${esc(c.motif)}</textarea>
       </label>
@@ -2727,6 +2744,8 @@ async function vueFermetures() {
 
 // L’alerte part après l’enregistrement : si elle échoue, la demande ou la réponse reste enregistrée.
 async function alerterSansBloquer(evenement, id) {
+  // Alertes non configurées (pas de clé publique dans web/config.js) : rien à envoyer, donc rien à signaler.
+  if (!CONFIG.vapidPublicKey) return true;
   try {
     await etat.api.alerter(evenement, id);
     return true;
@@ -2740,13 +2759,13 @@ async function envoyerCongeDepuisFormulaire(fd) {
   const c = brouillonConge();
   Object.assign(c, {
     motif: texte(fd.get('motif')),
-    heureDebut: String(fd.get('heure_debut') ?? ''),
-    heureFin: String(fd.get('heure_fin') ?? ''),
+    heureDebut: c.partielle ? String(fd.get('heure_debut') ?? '') : '',
+    heureFin: c.partielle ? String(fd.get('heure_fin') ?? '') : '',
   });
   const { periodes = [], demandes = [] } = etat.congeCache ?? {};
   const fin = c.fin || c.debut;
   const bilan = Conges.bilanDemande({
-    debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin,
+    debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin, partielle: c.partielle,
     aujourdhui: aujourdhuiIso(), ferme: fermeDans(periodes), chevauche: chevaucheDans(demandes),
   });
   if (bilan.erreur) throw new Error(bilan.erreur);
@@ -2758,8 +2777,9 @@ async function envoyerCongeDepuisFormulaire(fd) {
   let message = `Demande envoyée : ${Conges.libelleJours(Number(envoyee.nombre))}, ${Conges.libelleDates({ debut: c.debut, fin, heureDebut: c.heureDebut, heureFin: c.heureFin })}.`;
   let type = 'succes';
   if (!envoyee.destinataires) {
+    // Ce n’est pas un échec : la demande est bien enregistrée, mais personne n’en reçoit l’alerte pour l’instant.
     message += ' Aucune personne au statut « Responsable d’exploitation » n’est enregistrée : personne ne recevra la demande.';
-    type = 'erreur';
+    type = 'attention';
   } else if (!(await alerterSansBloquer('demande', envoyee.id))) {
     message += ' L’alerte sur le téléphone n’a pas pu partir : la demande reste enregistrée.';
     type = 'erreur';
@@ -3026,6 +3046,17 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'conge-effacer':
         Object.assign(brouillonConge(), { debut: '', fin: '' });
+        redessinerFormulaireConge();
+        break;
+      case 'conge-mode':
+        // Journée ou plusieurs jours : pas d’heures. Quelques heures : un seul jour, les heures se choisissent ensuite.
+        Object.assign(brouillonConge(), val === 'heures'
+          ? { partielle: true, fin: '' }
+          : { partielle: false, heureDebut: '', heureFin: '' });
+        redessinerFormulaireConge();
+        break;
+      case 'conge-heures-effacer':
+        Object.assign(brouillonConge(), { heureDebut: '', heureFin: '' });
         redessinerFormulaireConge();
         break;
       case 'conge-annuler':

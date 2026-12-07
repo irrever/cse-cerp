@@ -16,6 +16,13 @@ export const JOURS_COURTS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sa
 
 const deuxChiffres = (n) => String(n).padStart(2, '0');
 
+// Heures proposées dans les menus « Absent de » et « Jusqu’à » : de 5 h 00 à 20 h 30, au quart d’heure (63 choix).
+// Le menu ne propose que des heures valables, et il ne se remplit jamais tout seul.
+export const HEURES = Array.from({ length: (PLAGE_FIN - PLAGE_DEBUT) / PAS_HORAIRE + 1 }, (_, i) => {
+  const min = PLAGE_DEBUT + i * PAS_HORAIRE;
+  return { valeur: `${deuxChiffres(Math.floor(min / 60))}:${deuxChiffres(min % 60)}`, libelle: `${Math.floor(min / 60)} h ${deuxChiffres(min % 60)}` };
+});
+
 // Dates en texte « AAAA-MM-JJ », comme dans la base. Les calculs se font à midi, pour éviter les décalages d’heure d’été.
 export const cle = (annee, mois, jour) => `${annee}-${deuxChiffres(mois)}-${deuxChiffres(jour)}`;
 export const cleDeDate = (d) => cle(d.getFullYear(), d.getMonth() + 1, d.getDate());
@@ -133,12 +140,15 @@ export function libelleDates({ debut, fin = '', heureDebut = '', heureFin = '' }
 // Bilan d’une demande saisie : le nombre de jours et, s’il y a lieu, le premier problème à signaler.
 // Mêmes règles que demander_conge (migration 0010) ; la base refuse de toute façon ce qui ne passe pas.
 export function bilanDemande({
-  debut = '', fin = '', heureDebut = '', heureFin = '', aujourdhui, ferme = () => false, chevauche = () => false,
+  debut = '', fin = '', heureDebut = '', heureFin = '', partielle = false, aujourdhui, ferme = () => false, chevauche = () => false,
 }) {
   const f = fin || debut;
-  if (!debut) return { nombre: 0, erreur: 'Touchez le premier jour, puis le dernier.' };
+  if (!debut) return { nombre: 0, erreur: partielle ? 'Touchez le jour de l’absence.' : 'Touchez le premier jour, puis le dernier.' };
   if (f < debut) return { nombre: 0, erreur: 'La date de fin doit être le jour du départ ou après.' };
   if (debut < aujourdhui) return { nombre: 0, erreur: 'On ne demande pas de congé pour un jour passé.' };
+  // Absence de quelques heures (partielle) : un seul jour, et les deux heures sont obligatoires.
+  if (partielle && f !== debut) return { nombre: 0, erreur: 'Une absence de quelques heures se demande pour un seul jour.' };
+  if (partielle && (!heureDebut || !heureFin)) return { nombre: 0, erreur: 'Choisissez l’heure de départ et l’heure de retour.' };
   if (Boolean(heureDebut) !== Boolean(heureFin)) {
     return { nombre: 0, erreur: 'Donnez l’heure de début et l’heure de fin, ou aucune des deux.' };
   }

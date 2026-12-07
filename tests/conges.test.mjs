@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   paques, joursFeries, estFerie, decompte, minutesAbsentes, erreurHeure, libelleDates, bilanDemande, grilleMois,
-  libelleHeure, libelleJours, cle,
+  libelleHeure, libelleJours, cle, HEURES,
 } from '../web/conges.js';
 
 test('dimanche de Pâques', () => {
@@ -99,4 +99,22 @@ test('grille du mois : lundi en premier, décalage correct', () => {
   assert.equal(cases[1], '2026-12-01');
   assert.equal(cases.filter(Boolean).length, 31);
   assert.equal(cle(2026, 12, 7), '2026-12-07');
+});
+
+test('heures au menu : 63 choix, de 5 h 00 à 20 h 30, au quart d’heure', () => {
+  assert.equal(HEURES.length, 63);
+  assert.deepEqual(HEURES[0], { valeur: '05:00', libelle: '5 h 00' });
+  assert.deepEqual(HEURES[25], { valeur: '11:15', libelle: '11 h 15' });
+  assert.deepEqual(HEURES[62], { valeur: '20:30', libelle: '20 h 30' });
+  for (const h of HEURES) assert.equal(erreurHeure(h.valeur), '', h.valeur);
+});
+
+test('absence de quelques heures : un seul jour, les deux heures obligatoires', () => {
+  const base = { aujourdhui: '2026-12-07', partielle: true };
+  assert.match(bilanDemande({ ...base, debut: '' }).erreur, /jour de l’absence/);
+  assert.match(bilanDemande({ ...base, debut: '2027-01-18' }).erreur, /Choisissez l’heure de départ et l’heure de retour/);
+  assert.match(bilanDemande({ ...base, debut: '2027-01-18', heureDebut: '11:00' }).erreur, /Choisissez l’heure de départ et l’heure de retour/);
+  assert.match(bilanDemande({ ...base, debut: '2027-01-18', fin: '2027-01-19', heureDebut: '11:00', heureFin: '16:30' }).erreur, /un seul jour/);
+  assert.deepEqual(bilanDemande({ ...base, debut: '2027-01-18', heureDebut: '11:30', heureFin: '16:00' }), { nombre: 0.64, erreur: '' }, '270 min sur 420');
+  assert.match(bilanDemande({ ...base, debut: '2027-01-18', heureDebut: '16:00', heureFin: '11:30' }).erreur, /après l’heure de départ/);
 });

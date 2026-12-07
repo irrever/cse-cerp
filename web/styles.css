@@ -114,6 +114,7 @@ input[type="checkbox"] { width: 22px; height: 22px; padding: 0; }
 .message { margin: 0; }
 .message.erreur, .erreur { color: var(--rouge); background: var(--rouge-clair); padding: 10px 12px; border-radius: 10px; }
 .succes { color: var(--vert); background: var(--vert-clair); padding: 10px 12px; border-radius: 10px; }
+.attention { color: #7c2d12; background: #fed7aa; padding: 10px 12px; border-radius: 10px; }
 .muet { color: var(--gris); }
 
 .bandeau-demo {
@@ -411,6 +412,8 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .conge-titre { margin: 0; font-size: 15px; font-weight: 600; }
 .conge-heures { display: grid; gap: 10px; padding: 12px; border: 1px solid #c4b5fd; border-radius: 12px; background: var(--blanc); }
 .conge-heures .meta { margin: 0; }
+.conge-heures label { display: grid; gap: 6px; font-weight: 600; }
+.conge-heures select { width: 100%; min-height: 44px; }
 .conge-recap { margin: 0; font-size: 16px; }
 .conge-calendrier .cal-entete p { color: var(--violet-fonce); }
 .conge-calendrier .cal-nav { background: var(--violet-clair); color: var(--violet-fonce); }

@@ -2778,7 +2778,7 @@ async function envoyerCongeDepuisFormulaire(fd) {
   let type = 'succes';
   if (!envoyee.destinataires) {
     // Ce n’est pas un échec : la demande est bien enregistrée, mais personne n’en reçoit l’alerte pour l’instant.
-    message += ' Aucune personne au statut « Responsable d’exploitation » n’est enregistrée : personne ne recevra la demande.';
+    message += ' Aucun autre responsable d’exploitation n’est enregistré : personne ne recevra la demande, car elle ne revient jamais à la personne qui la dépose.';
     type = 'attention';
   } else if (!(await alerterSansBloquer('demande', envoyee.id))) {
     message += ' L’alerte sur le téléphone n’a pas pu partir : la demande reste enregistrée.';

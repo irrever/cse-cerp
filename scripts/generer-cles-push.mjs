@@ -58,7 +58,8 @@ export function principal(argv) {
       `VAPID_SUJET="${sujet}"`,
       '',
     ].join('\n'), { mode: 0o600 });
-    const resultat = spawnSync('supabase', ['secrets', 'set', '--env-file', fichier], { encoding: 'utf8' });
+    // --yes : sans terminal, la CLI refuse de demander confirmation et ne change rien. La confirmation est déjà donnée par --confirmer.
+    const resultat = spawnSync('supabase', ['secrets', 'set', '--env-file', fichier, '--yes'], { encoding: 'utf8' });
     if (resultat.error || resultat.status !== 0) {
       console.error('Les clés n’ont pas pu être rangées dans Supabase.');
       if (resultat.error?.code === 'ENOENT') {

@@ -2,12 +2,10 @@
 // Le décompte qui fait foi est celui de la base (migration 0010, fonction jours_ouvres) : ce module le reproduit
 // pour l’aperçu, et les tests vérifient qu’il donne le même résultat. Aucun accès au réseau ici.
 
-// Journée de travail : 8 h 30 à 12 h 30, pause de 12 h 30 à 13 h 30, puis 13 h 30 à 16 h 30 (7 heures).
-// À confirmer avec le CSE : durée et pause.
-export const DEBUT_JOURNEE = 8 * 60 + 30;
-export const PAUSE_DEBUT = 12 * 60 + 30;
-export const PAUSE_FIN = 13 * 60 + 30;
-export const FIN_JOURNEE = 16 * 60 + 30;
+// Heures d’absence : de 5 h 00 à 20 h 30, au quart d’heure. Aucune pause n’est retirée : chacun donne les heures qu’il travaille.
+// Une journée compte 7 heures (420 minutes), base d’une absence partielle : à confirmer avec le CSE.
+export const PLAGE_DEBUT = 5 * 60;
+export const PLAGE_FIN = 20 * 60 + 30;
 export const MINUTES_JOUR = 420;
 export const PAS_HORAIRE = 15; // une heure d’absence se choisit au quart d’heure
 
@@ -76,37 +74,36 @@ export function libelleHeure(hhmm) {
   return `${Math.floor(min / 60)} h ${deuxChiffres(min % 60)}`;
 }
 
-// Message si l’heure n’est pas une heure d’absence valable (8 h 30 à 16 h 30, au quart d’heure), sinon ''.
+// Message si l’heure n’est pas une heure d’absence valable (5 h 00 à 20 h 30, au quart d’heure), sinon ''.
 export function erreurHeure(hhmm) {
   if (!hhmm) return '';
   const min = minutesDe(hhmm);
-  if (!Number.isFinite(min) || min < DEBUT_JOURNEE || min > FIN_JOURNEE || min % PAS_HORAIRE !== 0) {
-    return 'Les heures d’absence vont de 8 h 30 à 16 h 30, au quart d’heure près.';
+  if (!Number.isFinite(min) || min < PLAGE_DEBUT || min > PLAGE_FIN || min % PAS_HORAIRE !== 0) {
+    return 'Les heures d’absence vont de 5 h 00 à 20 h 30, au quart d’heure près.';
   }
   return '';
 }
 
-// Minutes d’absence dans une journée de travail, entre deux heures (en minutes depuis minuit).
+// Minutes d’absence entre deux heures (en minutes depuis minuit), dans la plage de 5 h 00 à 20 h 30. Aucune pause n’est retirée.
 export function minutesAbsentes(debut, fin) {
-  const dans = (a, b) => Math.max(0, Math.min(fin, b) - Math.max(debut, a));
-  return dans(DEBUT_JOURNEE, PAUSE_DEBUT) + dans(PAUSE_FIN, FIN_JOURNEE);
+  return Math.max(0, Math.min(PLAGE_FIN, fin) - Math.max(PLAGE_DEBUT, debut));
 }
 
-// Nombre de jours ouvrés d’une demande, arrondi à deux décimales. Les heures ne valent que pour le premier et le dernier jour.
+// Nombre de jours ouvrés d’une demande, arrondi à deux décimales. Sans heures, chaque jour ouvré compte pour 1.
+// Avec des heures (une seule journée), l’absence se compte en heures sur 7 heures, sans dépasser un jour.
 export function decompte({ debut, fin = '', heureDebut = '', heureFin = '', ferme = () => false }) {
   if (!debut) return 0;
   const dernier = fin || debut;
   const hd = minutesDe(heureDebut);
   const hf = minutesDe(heureFin);
-  let minutes = 0;
+  const partielle = dernier === debut && Number.isFinite(hd) && Number.isFinite(hf);
+  let jours = 0;
   for (let d = dateDeCle(debut); cleDeDate(d) <= dernier; d = jourSuivant(d)) {
     const k = cleDeDate(d);
     if (jourSemaine(k) === 0 || jourSemaine(k) === 6 || estFerie(k) || ferme(k)) continue;
-    const depart = k === debut && Number.isFinite(hd) ? hd : DEBUT_JOURNEE;
-    const retour = k === dernier && Number.isFinite(hf) ? hf : FIN_JOURNEE;
-    minutes += minutesAbsentes(depart, retour);
+    jours += partielle ? Math.min(1, minutesAbsentes(hd, hf) / MINUTES_JOUR) : 1;
   }
-  return Math.round((minutes / MINUTES_JOUR) * 100) / 100;
+  return Math.round(jours * 100) / 100;
 }
 
 export const formaterNombre = (n) => String(n).replace('.', ',');
@@ -142,9 +139,15 @@ export function bilanDemande({
   if (!debut) return { nombre: 0, erreur: 'Touchez le premier jour, puis le dernier.' };
   if (f < debut) return { nombre: 0, erreur: 'La date de fin doit être le jour du départ ou après.' };
   if (debut < aujourdhui) return { nombre: 0, erreur: 'On ne demande pas de congé pour un jour passé.' };
+  if (Boolean(heureDebut) !== Boolean(heureFin)) {
+    return { nombre: 0, erreur: 'Donnez l’heure de début et l’heure de fin, ou aucune des deux.' };
+  }
+  if (heureDebut && f !== debut) {
+    return { nombre: 0, erreur: 'Les heures ne se donnent que pour une seule journée : pour une absence partielle sur plusieurs jours, faites une demande par jour.' };
+  }
   const erreur = erreurHeure(heureDebut) || erreurHeure(heureFin);
   if (erreur) return { nombre: 0, erreur };
-  if (f === debut && heureDebut && heureFin && minutesDe(heureFin) <= minutesDe(heureDebut)) {
+  if (heureDebut && minutesDe(heureFin) <= minutesDe(heureDebut)) {
     return { nombre: 0, erreur: 'L’heure de retour doit être après l’heure de départ.' };
   }
   for (let d = dateDeCle(debut); cleDeDate(d) <= f; d = jourSuivant(d)) {

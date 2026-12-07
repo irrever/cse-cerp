@@ -2585,13 +2585,13 @@ function formulaireConge() {
       ${calendrierConge(periodes, c)}
       <div class="conge-heures" role="group" aria-labelledby="conge-heures-titre">
         <p class="conge-titre" id="conge-heures-titre">Heures d’absence (facultatif)</p>
-        <label>Absent à partir de
-          <input type="time" name="heure_debut" value="${esc(c.heureDebut)}" min="08:30" max="16:30" step="900" data-conge="champ" data-val="heureDebut">
+        <label>Absent de
+          <input type="time" name="heure_debut" value="${esc(c.heureDebut)}" min="05:00" max="20:30" step="900" data-conge="champ" data-val="heureDebut">
         </label>
         <label>Jusqu’à
-          <input type="time" name="heure_fin" value="${esc(c.heureFin)}" min="08:30" max="16:30" step="900" data-conge="champ" data-val="heureFin">
+          <input type="time" name="heure_fin" value="${esc(c.heureFin)}" min="05:00" max="20:30" step="900" data-conge="champ" data-val="heureFin">
         </label>
-        <p class="meta">Vide : journée entière. Heures entre 8 h 30 et 16 h 30, au quart d’heure, pour le premier et le dernier jour.</p>
+        <p class="meta">Vide : journée entière. Pour une absence partielle, donnez l’heure de début et l’heure de fin, de 5 h 00 à 20 h 30, au quart d’heure, sur une seule journée.</p>
       </div>
       <label>Motif (facultatif)
         <textarea name="motif" rows="2" maxlength="500" data-conge="champ" data-val="motif">${esc(c.motif)}</textarea>

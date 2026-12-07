@@ -2,9 +2,9 @@
 -- À exécuter après 0009_statut_personnel.sql.
 -- Les demandes sont reçues par les personnes au statut « Responsable d’exploitation ». Une seule réponse par demande :
 -- la première personne qui répond décide, les autres voient que la demande est traitée.
--- Le décompte se fait ici, dans la base, sur une journée de 7 h (8 h 30 à 12 h 30 et 13 h 30 à 16 h 30).
+-- Le décompte se fait ici, dans la base : une journée compte 7 heures ; une absence partielle se compte en heures, sans retrait de pause.
 -- Ne se comptent pas : les samedis et dimanches, les 11 jours fériés nationaux et les jours fermés.
--- À confirmer : la durée de 7 h et la pause de 12 h 30 à 13 h 30.
+-- À confirmer avec le CSE : la durée de 7 h, base d’une absence partielle.
 -- Les alertes sur le téléphone sont envoyées par la fonction « alertes », avec la clé de service : voir le README.
 
 -- Périodes fermées : le responsable d’exploitation ferme des dates aux congés, avec un motif.
@@ -23,7 +23,7 @@ create table if not exists public.periodes_fermees (
   check (fin >= debut)
 );
 
--- Demandes de congé. « heure_debut » vaut pour le premier jour, « heure_fin » pour le dernier : sans heure, la journée est entière.
+-- Demandes de congé. Les heures vont ensemble et ne valent que pour une seule journée : sans heures, la journée est entière.
 -- « nombre » est calculé à l’envoi par la base, jamais par le navigateur.
 create table if not exists public.conges (
   id uuid primary key default gen_random_uuid(),
@@ -44,9 +44,10 @@ create table if not exists public.conges (
   alerte_demande_le timestamptz,
   alerte_reponse_le timestamptz,
   check (fin >= debut),
-  check (heure_debut is null or (heure_debut between time '08:30' and time '16:30' and mod(extract(minute from heure_debut)::integer, 15) = 0)),
-  check (heure_fin is null or (heure_fin between time '08:30' and time '16:30' and mod(extract(minute from heure_fin)::integer, 15) = 0)),
-  check (fin > debut or heure_debut is null or heure_fin is null or heure_fin > heure_debut)
+  check (heure_debut is null or (heure_debut between time '05:00' and time '20:30' and mod(extract(minute from heure_debut)::integer, 15) = 0)),
+  check (heure_fin is null or (heure_fin between time '05:00' and time '20:30' and mod(extract(minute from heure_fin)::integer, 15) = 0)),
+  check ((heure_debut is null) = (heure_fin is null)),
+  check (heure_debut is null or (fin = debut and heure_fin > heure_debut))
 );
 create index if not exists conges_membre_idx on public.conges (membre_id);
 create index if not exists conges_statut_idx on public.conges (statut);
@@ -127,29 +128,29 @@ returns boolean language sql stable security definer set search_path = public as
   );
 $$;
 
--- Minutes d’absence dans la journée de travail (en minutes depuis minuit) : 8 h 30 à 12 h 30, puis 13 h 30 à 16 h 30.
+-- Minutes d’absence entre deux heures (en minutes depuis minuit), dans la plage de 5 h 00 à 20 h 30. Aucune pause n’est retirée.
 create or replace function public.minutes_absentes(p_debut integer, p_fin integer)
 returns integer language sql immutable as $$
-  select greatest(0, least(p_fin, 750) - greatest(p_debut, 510))
-       + greatest(0, least(p_fin, 990) - greatest(p_debut, 810));
+  select greatest(0, least(p_fin, 1230) - greatest(p_debut, 300));
 $$;
 
--- Nombre de jours ouvrés d’une demande : une journée de 7 h = 420 minutes ; les heures ne valent que pour le premier et le dernier jour.
+-- Nombre de jours ouvrés d’une demande. Une journée compte 7 heures (420 minutes) : sans heures, chaque jour ouvré compte pour 1 ;
+-- avec des heures (une seule journée), l’absence se compte en heures, sans dépasser un jour.
 create or replace function public.jours_ouvres(p_debut date, p_fin date, p_heure_debut time, p_heure_fin time)
 returns numeric language plpgsql stable set search_path = public as $$
 declare
   v_jour date;
-  v_debut integer;
-  v_fin integer;
   v_total numeric := 0;
 begin
   for v_jour in select g::date from generate_series(p_debut, p_fin, interval '1 day') as g loop
     continue when extract(isodow from v_jour) in (6, 7) or public.est_ferie(v_jour) or public.est_fermee(v_jour);
-    v_debut := case when v_jour = p_debut and p_heure_debut is not null
-      then extract(hour from p_heure_debut)::integer * 60 + extract(minute from p_heure_debut)::integer else 510 end;
-    v_fin := case when v_jour = p_fin and p_heure_fin is not null
-      then extract(hour from p_heure_fin)::integer * 60 + extract(minute from p_heure_fin)::integer else 990 end;
-    v_total := v_total + public.minutes_absentes(v_debut, v_fin) / 420.0;
+    if p_heure_debut is null or p_heure_fin is null or p_debut <> p_fin then
+      v_total := v_total + 1;
+    else
+      v_total := v_total + least(1, public.minutes_absentes(
+        extract(hour from p_heure_debut)::integer * 60 + extract(minute from p_heure_debut)::integer,
+        extract(hour from p_heure_fin)::integer * 60 + extract(minute from p_heure_fin)::integer) / 420.0);
+    end if;
   end loop;
   return round(v_total, 2);
 end;
@@ -185,13 +186,19 @@ begin
   if p_debut < (now() at time zone 'Europe/Paris')::date then
     raise exception 'On ne demande pas de congé pour un jour passé.';
   end if;
-  if (p_heure_debut is not null and not (p_heure_debut between time '08:30' and time '16:30'
-        and mod(extract(minute from p_heure_debut)::integer, 15) = 0))
-     or (p_heure_fin is not null and not (p_heure_fin between time '08:30' and time '16:30'
-        and mod(extract(minute from p_heure_fin)::integer, 15) = 0)) then
-    raise exception 'Les heures d’absence vont de 8 h 30 à 16 h 30, au quart d’heure près.';
+  if (p_heure_debut is null) <> (p_heure_fin is null) then
+    raise exception 'Donnez l’heure de début et l’heure de fin, ou aucune des deux.';
   end if;
-  if p_debut = p_fin and p_heure_debut is not null and p_heure_fin is not null and p_heure_fin <= p_heure_debut then
+  if p_heure_debut is not null and p_fin <> p_debut then
+    raise exception 'Les heures ne se donnent que pour une seule journée : pour une absence partielle sur plusieurs jours, faites une demande par jour.';
+  end if;
+  if (p_heure_debut is not null and not (p_heure_debut between time '05:00' and time '20:30'
+        and mod(extract(minute from p_heure_debut)::integer, 15) = 0))
+     or (p_heure_fin is not null and not (p_heure_fin between time '05:00' and time '20:30'
+        and mod(extract(minute from p_heure_fin)::integer, 15) = 0)) then
+    raise exception 'Les heures d’absence vont de 5 h 00 à 20 h 30, au quart d’heure près.';
+  end if;
+  if p_heure_debut is not null and p_heure_fin <= p_heure_debut then
     raise exception 'L’heure de retour doit être après l’heure de départ.';
   end if;
   if char_length(v_motif) > 500 then

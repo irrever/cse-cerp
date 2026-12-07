@@ -1661,20 +1661,20 @@ function cielDuZodiaque(signes) {
   </svg>`;
 }
 
-// Onglet « Info / météo » : à la une (titres d'un flux d'information), météo de la région, horoscope (liens vers le site).
+// Onglet « Info / météo » : météo de la région, à la une (titres d'un flux d'information), horoscope (liens vers le site).
 function blocInfosDuJour() {
   const { horoscope, actualites } = CONFIG;
   return `
-  <section class="carte actus-du-jour" aria-labelledby="titre-actus-du-jour">
-    <h2 id="titre-actus-du-jour">À la une</h2>
-    <div id="actus-du-jour"><p class="muet">Chargement des titres…</p></div>
-    <p class="meta">Titres : <a href="${esc(actualites.lien)}" target="_blank" rel="noopener noreferrer">${esc(actualites.libelle)}</a>, un site extérieur. Un clic ouvre l’article sur son site.</p>
-  </section>
   <section class="carte meteo" aria-labelledby="titre-meteo">
     <div class="meteo-entete"><h2 id="titre-meteo">Météo de la région</h2><span class="meta" id="meteo-maj"></span></div>
     <p class="meta legende">Barre : températures mini et maxi du jour. Point : température actuelle.</p>
     <div id="meteo-villes"><p class="muet">Chargement de la météo…</p></div>
     <p class="meta">Données : <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Un clic sur une ville ouvre sa page Météo-France.</p>
+  </section>
+  <section class="carte actus-du-jour" aria-labelledby="titre-actus-du-jour">
+    <h2 id="titre-actus-du-jour">À la une</h2>
+    <div id="actus-du-jour"><p class="muet">Chargement des titres…</p></div>
+    <p class="meta">Titres : <a href="${esc(actualites.lien)}" target="_blank" rel="noopener noreferrer">${esc(actualites.libelle)}</a>, un site extérieur. Un clic ouvre l’article sur son site.</p>
   </section>
   <section class="carte horoscope" aria-labelledby="titre-horoscope">
     ${cielDuZodiaque(horoscope.signes)}
@@ -1858,7 +1858,7 @@ async function blocForceOuvriere() {
   </section>`;
 }
 
-// L'onglet « Info / météo » : à la une, météo de la région, horoscope.
+// L'onglet « Info / météo » : météo de la région, à la une, horoscope.
 function vueInfo() {
   return blocInfosDuJour();
 }

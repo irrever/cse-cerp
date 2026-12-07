@@ -16,7 +16,7 @@ const STATUTS = {
   directeur: 'Directeur',
   pharmacien: 'Pharmacien',
   preparateur_commandes: 'Préparateur de commandes',
-  receptionnaire: 'Réceptionnaire',
+  receptionnaire: 'Réception',
   responsable_exploitation: 'Responsable d’exploitation',
   responsable_pharmacien: 'Responsable pharmacien',
   secretaire: 'Secrétaire',

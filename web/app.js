@@ -1496,7 +1496,7 @@ async function vueActus() {
 // Date au format AAAA-MM-JJ, en français ; vide si la date manque ou est mal écrite.
 const dateAffichee = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d ?? '') ? dateLongue(`${d}T12:00:00`) : '');
 
-// Force Ouvrière, en bas de l'onglet Actualités, après les actualités du CSE : les trois articles les plus récents, avec leur photo, relevés dans
+// Force Ouvrière, en bas de l'onglet Actualités, après les actualités du CSE : trois articles, le plus récent en tête et deux autres en rotation, avec leur photo, relevés dans
 // web/force-ouvriere.json par scripts/actualiser-force-ouvriere.py. Si le fichier ne se lit pas, le lien vers le site reste.
 async function blocForceOuvriere() {
   const { libelle, lien, donnees } = CONFIG.forceOuvriere;

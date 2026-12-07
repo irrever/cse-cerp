@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Relève les trois articles les plus récents de Force Ouvrière dans web/force-ouvriere.json.
+"""Relève trois articles de Force Ouvrière dans web/force-ouvriere.json : le plus récent, et deux autres qui tournent.
 
 Usage, depuis la racine du dépôt :
 
@@ -10,16 +10,19 @@ Le titre, le lien et la date viennent du flux RSS du site. La photo est lue sur 
 le site n'acceptant pas les appels venus d'une autre adresse. Le workflow de publication le relance toutes les six heures. À la main,
 relancer le script, puis publier le dossier web/. Python 3 suffit, sans bibliothèque à installer.
 
-Le flux ne donne pas toujours les articles dans l'ordre de leur date : les articles sont donc triés par date,
-et ce sont les trois plus récents qui sont gardés. Si le flux ne se lit pas, le fichier existant n'est pas modifié.
+Le flux ne donne pas toujours les articles dans l'ordre de leur date : ils sont donc triés. Parmi les dix plus
+récents publiés depuis trente jours, le plus récent reste en tête, et les deux autres changent à chaque mise à jour.
+Si le flux ne se lit pas, le fichier existant n'est pas modifié.
 """
 
 import datetime
 import html
 import json
+import os
 import pathlib
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -27,6 +30,8 @@ import xml.etree.ElementTree as ET
 FLUX = 'https://www.force-ouvriere.fr/spip.php?page=backend'
 ACCUEIL = 'https://www.force-ouvriere.fr/'
 NOMBRE = 3
+POOL = 10  # articles du flux pris en compte, les plus récents d'abord
+FENETRE = datetime.timedelta(days=30)  # au-delà, un article n'est plus proposé
 SORTIE = pathlib.Path(__file__).resolve().parent.parent / 'web' / 'force-ouvriere.json'
 DC = '{http://purl.org/dc/elements/1.1/}'
 # Un navigateur ordinaire : le site ne reçoit ni nom de projet, ni coordonnée.
@@ -40,8 +45,9 @@ def lire(adresse):
 
 
 def instant(texte):
-    # « 2026-12-06T06:00:00Z » devient une date comparable, avec son fuseau.
-    return datetime.datetime.fromisoformat(texte.strip().replace('Z', '+00:00'))
+    # « 2026-12-06T06:00:00Z » devient une date comparable, avec son fuseau (UTC à défaut).
+    d = datetime.datetime.fromisoformat(texte.strip().replace('Z', '+00:00'))
+    return d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)
 
 
 def image_de_l_article(adresse):
@@ -56,6 +62,14 @@ def image_de_l_article(adresse):
     return ''
 
 
+def choisir(recents, rotation):
+    # Le plus récent reste en tête : un nouvel article passe donc toujours d'abord.
+    # Les deux autres tournent : à chaque mise à jour, deux articles différents de la précédente.
+    tete, reste = recents[0], recents[1:]
+    depart = (2 * rotation) % len(reste)
+    return [tete] + [reste[(depart + i) % len(reste)] for i in range(NOMBRE - 1)]
+
+
 def main():
     flux = ET.fromstring(lire(FLUX))
     articles = []
@@ -66,11 +80,15 @@ def main():
         if titre and lien.startswith('https://') and date:
             articles.append({'titre': titre, 'lien': lien, 'instant': instant(date)})
     articles.sort(key=lambda a: a['instant'], reverse=True)
-    if len(articles) < NOMBRE:
-        sys.exit(f'Force Ouvrière : {len(articles)} article(s) lisible(s) dans le flux, {NOMBRE} attendus. Fichier non modifié.')
+    maintenant = datetime.datetime.now(datetime.timezone.utc)
+    recents = [a for a in articles if maintenant - a['instant'] <= FENETRE][:POOL]
+    if len(recents) < NOMBRE:
+        sys.exit(f'Force Ouvrière : {len(recents)} article(s) récent(s) lisible(s) dans le flux, {NOMBRE} attendus. Fichier non modifié.')
 
+    # Le numéro du run change à chaque passage : la rotation avance à chaque mise à jour.
+    rotation = int(os.environ.get('GITHUB_RUN_NUMBER') or time.time() // 3600)
     retenus = []
-    for article in articles[:NOMBRE]:
+    for article in choisir(recents, rotation):
         try:
             image = image_de_l_article(article['lien'])
         except OSError as erreur:

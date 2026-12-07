@@ -14,7 +14,7 @@ export const CONFIG = {
     flux: 'https://www.franceinfo.fr/titres.rss',
     nombre: 3,
   },
-  // Force Ouvrière, en bas de l'onglet Actualités, après les actualités du CSE : les trois articles les plus récents (titre, lien, date, photo) sont
+  // Force Ouvrière, en bas de l'onglet Actualités, après les actualités du CSE : trois articles (titre, lien, date, photo), dont le plus récent en tête et deux autres qui tournent, sont
   // relevés dans le fichier `donnees` par scripts/actualiser-force-ouvriere.py. Accord de Force Ouvrière pour utiliser
   // son site, déclaré par le CSE : à conserver par écrit.
   forceOuvriere: {

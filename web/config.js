@@ -8,7 +8,7 @@ export const CONFIG = {
   domaineEmail: 'cse.invalid',     // domaine technique des comptes : identique dans la fonction admin-membres
   // Clé publique des alertes sur le téléphone (VAPID). Vide : les alertes sont désactivées, le reste marche.
   // Elle est créée une fois par scripts/generer-cles-push.mjs, qui affiche la valeur à coller ici (sans la clé privée).
-  vapidPublicKey: '',
+  vapidPublicKey: 'BDbFNNECDQ_OYT2JuB0WWyr3ZY9-OR0sOtypYIxzi_yJ-7Ir4sSt0IQebiARw2Oqg_4w6KR8-bdp8sfMR5rCFow',
   // Onglet « Info / météo », dans cet ordre : à la une, météo, horoscope.
   // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.
   actualites: {

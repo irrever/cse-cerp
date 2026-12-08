@@ -512,7 +512,12 @@ details[open] > summary::after { transform: rotate(-135deg); }
   .affiche .qr-affiche { width: 110mm; }
 }
 
-/* Avantage CSE : la boutique du partenaire, affichée dans un cadre. */
+/* Avantage CSE : la boutique du partenaire, dans un cadre que l’on parcourt sans quitter l’appli. */
+.barre-site {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 12px; background: var(--blanc); border-bottom: 1px solid #d9dee6;
+}
+.barre-site strong { font-size: 16px; color: var(--bleu); }
 .cadre-partenaire {
   display: block;
   width: 100%;
@@ -523,4 +528,18 @@ details[open] > summary::after { transform: rotate(-135deg); }
   border-radius: 10px;
   background: var(--blanc);
   margin: 6px 0 12px;
+}
+/* Sans offre publiée dans l’onglet, la boutique prend toute la hauteur entre l’en-tête et la barre du bas : la page ne défile
+   pas autour d’elle, seule la boutique défile. Sans prise en charge de :has, elle garde la hauteur ci-dessus. */
+@media screen {
+  #app:has(.pleine-page) {
+    display: flex; flex-direction: column;
+    height: 100vh; height: 100dvh; min-height: 0;
+    padding-bottom: calc(57px + env(safe-area-inset-bottom)); /* barre du bas : 56 px de boutons et 1 px de filet */
+  }
+  #app:has(.pleine-page) .contenu { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 0; }
+  #app:has(.pleine-page) .pleine-page { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  #app:has(.pleine-page) .pleine-page .cadre-partenaire {
+    flex: 1 1 auto; height: auto; min-height: 0; max-height: none; margin: 0; border: 0; border-radius: 0;
+  }
 }

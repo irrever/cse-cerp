@@ -25,11 +25,12 @@ export const CONFIG = {
     lien: 'https://www.force-ouvriere.fr/',
     donnees: 'force-ouvriere.json',
   },
-  // Avantage CSE : la boutique de notre partenaire s’affiche dans un cadre, en tête de l’onglet, pour la parcourir
-  // sans quitter l’appli. Un bouton l’ouvre dans un nouvel onglet. Les offres publiées dans l’appli s’affichent en dessous.
+  // Avantage CSE : la boutique de notre partenaire s’affiche dans l’onglet, pour la parcourir sans quitter l’appli.
+  // Sans offre publiée, elle occupe toute la hauteur entre l’en-tête et la barre du bas ; seule la boutique défile. Avec des offres,
+  // elle garde une hauteur fixe et les offres s’affichent en dessous. Un bouton l’ouvre dans un nouvel onglet.
   // Accord d’Accès Culture pour afficher sa boutique dans l’appli : validé.
   siteOffres: {
-    libelle: 'Accès Culture', // nom du partenaire
+    libelle: 'Culture', // nom affiché au-dessus de la boutique (nom complet du partenaire : Accès Culture)
     lien: 'https://acces-culture.fr/boutique',
   },
   // Météo : coordonnées des villes (Open-Meteo) et page Météo-France de chacune.

@@ -1895,25 +1895,28 @@ async function listeActus(items) {
     </article>`).join('');
 }
 
-// La boutique du partenaire, en tête de l’onglet Avantage CSE : elle s’affiche dans un cadre, pour la parcourir sans quitter l’appli.
-// Le bouton l’ouvre dans un nouvel onglet, pour acheter ou si une page ne s’affiche pas bien. Sans adresse dans la configuration, rien n’apparaît.
-const blocSiteOffres = () => {
+// La boutique du partenaire, dans l’onglet Avantage CSE, pour la parcourir sans quitter l’appli. Sans offre publiée dans l’onglet
+// (pleinePage), elle prend toute la hauteur entre l’en-tête et la barre du bas : seule la boutique défile. Avec des offres, elle garde
+// une hauteur fixe et les offres s’affichent en dessous. Le bouton l’ouvre dans un nouvel onglet, pour acheter ou si une page ne
+// s’affiche pas bien. Sans adresse dans la configuration, rien n’apparaît.
+const blocSiteOffres = (pleinePage) => {
   const { libelle, lien } = CONFIG.siteOffres ?? {};
   if (!/^https?:\/\//i.test(lien ?? '')) return '';
   const nom = esc(libelle ?? '');
   return `
-  <section class="carte" aria-labelledby="titre-site-offres">
-    <h2 id="titre-site-offres">${nom}</h2>
-    <p class="meta">Parcourez la boutique ci-dessous. Si une page ne s’affiche pas bien, ouvrez-la dans un nouvel onglet.</p>
+  <section class="site-partenaire${pleinePage ? ' pleine-page' : ''}" aria-label="Boutique ${nom}">
+    <div class="barre-site">
+      <strong>${nom}</strong>
+      <a class="btn petit" href="${esc(lien)}" target="_blank" rel="noopener noreferrer">Ouvrir dans un nouvel onglet</a>
+    </div>
     <iframe class="cadre-partenaire" src="${esc(lien)}" title="Boutique ${nom}" loading="lazy" referrerpolicy="no-referrer"
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
-    <a class="btn" href="${esc(lien)}" target="_blank" rel="noopener noreferrer">Ouvrir la boutique dans un nouvel onglet</a>
   </section>`;
 };
 
 async function vueOffres() {
   const items = await etat.api.lister('offres');
-  const site = blocSiteOffres();
+  const site = blocSiteOffres(!items.length);
   if (!items.length) return site || '<p class="muet">Aucune offre pour le moment.</p>';
   const images = await Promise.all(items.map((o) => etat.api.urlMedia(o.media_path)));
   return site + items.map((o, i) => {

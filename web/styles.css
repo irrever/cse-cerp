@@ -511,3 +511,16 @@ details[open] > summary::after { transform: rotate(-135deg); }
   .affiche { padding-top: 10mm; }
   .affiche .qr-affiche { width: 110mm; }
 }
+
+/* Avantage CSE : la boutique du partenaire, affichée dans un cadre. */
+.cadre-partenaire {
+  display: block;
+  width: 100%;
+  height: 68vh;
+  min-height: 420px;
+  max-height: 640px;
+  border: 1px solid var(--bleu-clair);
+  border-radius: 10px;
+  background: var(--blanc);
+  margin: 6px 0 12px;
+}

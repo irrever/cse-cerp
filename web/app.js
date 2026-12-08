@@ -1895,16 +1895,19 @@ async function listeActus(items) {
     </article>`).join('');
 }
 
-// Le site du partenaire, en tête de l’onglet Avantage CSE. Le détail des offres reste sur ce site : l’appli ne fait que le relier.
-// Sans adresse dans la configuration, le bloc n’apparaît pas.
+// La boutique du partenaire, en tête de l’onglet Avantage CSE : elle s’affiche dans un cadre, pour la parcourir sans quitter l’appli.
+// Le bouton l’ouvre dans un nouvel onglet, pour acheter ou si une page ne s’affiche pas bien. Sans adresse dans la configuration, rien n’apparaît.
 const blocSiteOffres = () => {
   const { libelle, lien } = CONFIG.siteOffres ?? {};
   if (!/^https?:\/\//i.test(lien ?? '')) return '';
+  const nom = esc(libelle ?? '');
   return `
   <section class="carte" aria-labelledby="titre-site-offres">
-    <h2 id="titre-site-offres">${esc(libelle ?? '')}</h2>
-    <p class="meta">Le détail des offres se trouve sur son site.</p>
-    <a class="btn" href="${esc(lien)}" target="_blank" rel="noopener noreferrer">Voir les offres sur le site</a>
+    <h2 id="titre-site-offres">${nom}</h2>
+    <p class="meta">Parcourez la boutique ci-dessous. Si une page ne s’affiche pas bien, ouvrez-la dans un nouvel onglet.</p>
+    <iframe class="cadre-partenaire" src="${esc(lien)}" title="Boutique ${nom}" loading="lazy" referrerpolicy="no-referrer"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+    <a class="btn" href="${esc(lien)}" target="_blank" rel="noopener noreferrer">Ouvrir la boutique dans un nouvel onglet</a>
   </section>`;
 };
 

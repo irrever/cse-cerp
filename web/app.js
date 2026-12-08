@@ -1377,7 +1377,7 @@ async function afficherOnglet() {
     if (etat.onglet === 'info') actualiserInfos();
     if (etat.onglet === 'actus') majBarre(); // la liste montrée est vue : la pastille s'éteint
   } catch (e) {
-    zone.innerHTML = `<p class="erreur">${esc(e.message)}</p>`;
+    zone.innerHTML = `<p class="erreur">${esc(messageUtilisateur(e))}</p>`;
   }
 }
 
@@ -2953,7 +2953,7 @@ async function fermerPeriodeDepuisFormulaire(fd) {
     type = 'erreur';
   }
   if (erreur) {
-    message += ` La suite n’a pas été fermée : ${erreur.message}`;
+    message += ` La suite n’a pas été fermée : ${messageUtilisateur(erreur)}`;
     type = 'erreur';
   }
   flash(message, type);
@@ -3031,10 +3031,12 @@ const MESSAGES_BASE = {
   '23514': 'Une valeur saisie n’est pas acceptée.',
   '22P02': 'Une valeur saisie n’est pas valide.',
 };
+// Traduit une erreur pour l’écran. Le détail technique reste dans la console, pour l’administrateur.
 function messageUtilisateur(e) {
-  if (/^[0-9A-Z]{5}$/.test(e?.code ?? '')) {
+  // Erreur de la base ou de Supabase (elle porte un code) : traduite ; le code reste visible pour l’administrateur.
+  if (typeof e?.code === 'string' && e.code !== '') {
     console.error(e);
-    return MESSAGES_BASE[e.code] ?? 'Une erreur est survenue. Réessayez, ou prévenez l’administrateur.';
+    return MESSAGES_BASE[e.code] ?? `Une erreur est survenue (code ${e.code}). Réessayez, ou prévenez l’administrateur.`;
   }
   if (/failed to fetch|networkerror|load failed/i.test(String(e?.message ?? ''))) {
     return 'Connexion impossible. Vérifiez le réseau, puis réessayez.';
@@ -3406,5 +3408,5 @@ async function demarrer() {
 }
 
 demarrer().catch((e) => {
-  app.innerHTML = `<p class="erreur" style="margin:16px">Impossible de démarrer l’application : ${esc(e.message)}</p>`;
+  app.innerHTML = `<p class="erreur" style="margin:16px">Impossible de démarrer l’application : ${esc(messageUtilisateur(e))}</p>`;
 });

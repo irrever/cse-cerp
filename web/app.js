@@ -801,17 +801,28 @@ function apiSupabase(sb) {
   };
 
   // Lien signé d'une photo ou d'une pièce, valable une heure. Le même fichier garde son lien pendant 50 minutes : quand la liste
-  // se redessine, le navigateur reprend l'image déjà reçue au lieu de la télécharger à nouveau (ce qui la faisait disparaître).
+  // se redessine, le navigateur reprend l'image déjà reçue au lieu de la télécharger à nouveau. Un échec passager de la signature
+  // est réessayé une fois ; s'il dure, on garde le dernier lien connu plutôt que de faire disparaître la photo.
   const liensSignes = new Map();
-  const lienSigne = async (bucket, chemin) => {
+  const signer = async (bucket, chemin) => {
+    const { data, error } = await sb.storage.from(bucket).createSignedUrl(chemin, 3600);
+    return error ? '' : data.signedUrl;
+  };
+  const lienSigne = async (bucket, chemin, frais = false) => {
     if (!chemin) return '';
     const cle = `${bucket}/${chemin}`;
-    const garde = liensSignes.get(cle);
-    if (garde && garde.jusqua > Date.now()) return garde.url;
-    const { data, error } = await sb.storage.from(bucket).createSignedUrl(chemin, 3600);
-    if (error) return '';
-    liensSignes.set(cle, { url: data.signedUrl, jusqua: Date.now() + 50 * 60 * 1000 });
-    return data.signedUrl;
+    const connu = liensSignes.get(cle);
+    if (!frais && connu && connu.jusqua > Date.now()) return connu.url;
+    let url = await signer(bucket, chemin);
+    if (!url) {
+      await new Promise((attendre) => setTimeout(attendre, 1000));
+      url = await signer(bucket, chemin);
+    }
+    if (url) {
+      liensSignes.set(cle, { url, jusqua: Date.now() + 50 * 60 * 1000 });
+      return url;
+    }
+    return connu?.url ?? '';
   };
 
   // Désignation : la base répond elle-même (fonction est_destinataire).
@@ -873,11 +884,11 @@ function apiSupabase(sb) {
       if (error) throw error;
       return chemin;
     },
-    async urlMedia(chemin) {
-      return lienSigne('medias', chemin);
+    async urlMedia(chemin, frais = false) {
+      return lienSigne('medias', chemin, frais);
     },
-    async urlPiece(chemin) {
-      return lienSigne('pieces-jointes', chemin);
+    async urlPiece(chemin, frais = false) {
+      return lienSigne('pieces-jointes', chemin, frais);
     },
 
     async membres() {
@@ -1400,6 +1411,16 @@ function majBarre() {
   if (zone) zone.innerHTML = navigation(avisCourant);
 }
 
+// Une photo qui ne s'affiche pas (réseau coupé un instant) est demandée une fois de plus, avec un lien neuf.
+function reessayerPhotos(zone) {
+  zone.querySelectorAll('img.carte-photo').forEach((img) => {
+    img.addEventListener('error', async () => {
+      const lien = await etat.api.urlMedia(img.dataset.chemin, true);
+      if (lien) img.src = lien;
+    }, { once: true });
+  });
+}
+
 async function afficherOnglet() {
   const zone = document.getElementById('contenu');
   if (!zone) return;
@@ -1407,6 +1428,7 @@ async function afficherOnglet() {
   zone.innerHTML = '<p class="muet">Chargement…</p>';
   try {
     zone.innerHTML = await VUES[etat.onglet]();
+    reessayerPhotos(zone);
     if (etat.onglet === 'info') actualiserInfos();
     if (etat.onglet === 'actus') majBarre(); // la liste montrée est vue : la pastille s'éteint
   } catch (e) {
@@ -1899,7 +1921,7 @@ async function listeActus(items) {
   const images = await Promise.all(items.map((a) => etat.api.urlMedia(a.media_path)));
   return items.map((a, i) => `
     <article class="carte">
-      ${images[i] ? `<img src="${esc(images[i])}" alt="">` : ''}
+      ${images[i] ? `<img class="carte-photo" data-chemin="${esc(a.media_path)}" src="${esc(images[i])}" alt="">` : ''}
       <div class="meta">${a.date_evenement ? `Le ${esc(dateHeure(a.date_evenement))}` : ''}${a.lieu ? ` · ${esc(a.lieu)}` : ''}${a.publie ? '' : ' <span class="badge">Brouillon</span>'}</div>
       <h2>${esc(a.titre)}</h2>
       ${a.texte ? `<p>${paragraphe(a.texte)}</p>` : ''}

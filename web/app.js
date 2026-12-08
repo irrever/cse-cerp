@@ -1895,11 +1895,25 @@ async function listeActus(items) {
     </article>`).join('');
 }
 
+// Le site du partenaire, en tête de l’onglet Avantage CSE. Le détail des offres reste sur ce site : l’appli ne fait que le relier.
+// Sans adresse dans la configuration, le bloc n’apparaît pas.
+const blocSiteOffres = () => {
+  const { libelle, lien } = CONFIG.siteOffres ?? {};
+  if (!/^https?:\/\//i.test(lien ?? '')) return '';
+  return `
+  <section class="carte" aria-labelledby="titre-site-offres">
+    <h2 id="titre-site-offres">${esc(libelle ?? '')}</h2>
+    <p class="meta">Le détail des offres se trouve sur son site.</p>
+    <a class="btn" href="${esc(lien)}" target="_blank" rel="noopener noreferrer">Voir les offres sur le site</a>
+  </section>`;
+};
+
 async function vueOffres() {
   const items = await etat.api.lister('offres');
-  if (!items.length) return '<p class="muet">Aucune offre pour le moment.</p>';
+  const site = blocSiteOffres();
+  if (!items.length) return site || '<p class="muet">Aucune offre pour le moment.</p>';
   const images = await Promise.all(items.map((o) => etat.api.urlMedia(o.media_path)));
-  return items.map((o, i) => {
+  return site + items.map((o, i) => {
     const lien = /^https?:\/\//i.test(o.url || '') ? o.url : '';
     return `
     <article class="carte">

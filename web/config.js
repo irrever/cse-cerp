@@ -25,6 +25,12 @@ export const CONFIG = {
     lien: 'https://www.force-ouvriere.fr/',
     donnees: 'force-ouvriere.json',
   },
+  // Avantage CSE : le site de notre partenaire, en tête de l’onglet. Le détail des offres reste sur ce site :
+  // l’appli ne fait que le relier. Les offres publiées dans l’appli s’affichent en dessous.
+  siteOffres: {
+    libelle: 'Accès Culture', // nom d’après l’adresse du site : à confirmer
+    lien: 'https://acces-culture.fr/boutique',
+  },
   // Météo : coordonnées des villes (Open-Meteo) et page Météo-France de chacune.
   meteo: {
     villes: [

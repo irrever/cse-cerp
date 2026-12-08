@@ -447,6 +447,15 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .bandeau-alertes { background: var(--violet-clair); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; display: grid; gap: 8px; justify-items: start; }
 .bandeau-alertes p { margin: 0; }
 .bandeau-alertes-ok { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 14px; font-size: 14px; }
+/* Lien vers la charte de confidentialité, dans le bandeau des alertes ; la page est web/confidentialite.html */
+.charte-lien { display: inline-flex; align-items: center; min-height: 40px; font-size: 14px; font-weight: 600; color: var(--bleu); }
+.bandeau-alertes-ok .charte-lien { flex-basis: 100%; }
+.charte { max-width: 720px; margin: 0 auto; padding: 16px; line-height: 1.5; }
+.charte h1 { font-size: 24px; margin: 8px 0 12px; }
+.charte h2 { font-size: 18px; margin: 22px 0 6px; }
+.charte ul { margin: 0 0 8px; padding-left: 20px; }
+.charte a { color: var(--bleu); font-weight: 600; }
+.charte-brouillon { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--ambre); color: #7a4d00; }
 
 /* Onglet Info / météo : à la une, météo de la région, horoscope */
 .actus-du-jour h2, .meteo h2, .horoscope h2 { margin: 2px 0 6px; font-size: 19px; line-height: 1.25; }

@@ -2978,6 +2978,8 @@ async function situationAlertes() {
 // Bandeau des alertes, en tête de l’onglet Info CSE : c’est le premier écran que chacun voit. Tant que le téléphone n’est pas
 // abonné, il invite à activer (ou explique l’étape à faire, sur iPhone) ; une fois abonné, il ne prend qu’une ligne.
 const INVITATION_ALERTES = 'Recevez une alerte quand une demande de congé, une question au Conseil ou un article arrive.';
+// Lien vers la charte de confidentialité : il figure dans le bandeau, quel que soit l’état des alertes.
+const LIEN_CHARTE = '<a class="charte-lien" href="confidentialite.html" target="_blank" rel="noopener">Charte de confidentialité</a>';
 async function bandeauAlertes() {
   const situation = await situationAlertes().catch(() => 'indisponible');
   if (situation === 'active') {
@@ -2985,6 +2987,7 @@ async function bandeauAlertes() {
     <div class="bandeau-alertes bandeau-alertes-ok no-print">
       <span>${esc(TEXTES_ALERTES.active)}</span>
       <button class="btn petit secondaire" data-action="alertes-desactiver">Désactiver</button>
+      ${LIEN_CHARTE}
     </div>`;
   }
   const inviter = situation === 'inactive';
@@ -2992,6 +2995,7 @@ async function bandeauAlertes() {
     <section class="bandeau-alertes no-print">
       <p><strong>Alertes sur ce téléphone.</strong> ${esc(inviter ? INVITATION_ALERTES : TEXTES_ALERTES[situation])}</p>
       ${inviter ? '<button class="btn petit" data-action="alertes-activer">Activer les alertes</button>' : ''}
+      ${LIEN_CHARTE}
     </section>`;
 }
 

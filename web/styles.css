@@ -543,3 +543,14 @@ details[open] > summary::after { transform: rotate(-135deg); }
     flex: 1 1 auto; height: auto; min-height: 0; max-height: none; margin: 0; border: 0; border-radius: 0;
   }
 }
+
+/* Avantage CSE : en-tête réduit dans cet onglet, pour laisser la place à la boutique. Logo plus petit, ligne du nom retirée,
+   boutons des coins un peu plus petits. Le titre reste au centre, sans chevaucher les boutons des coins. */
+/* 16 px en bas : les deux boutons empilés des coins (admin, élu éditeur) descendent plus bas que le titre, sans toucher la bordure. */
+#app:has(#contenu[data-onglet="offres"]) .entete { padding: calc(env(safe-area-inset-top) + 8px) 16px 16px; }
+#app:has(#contenu[data-onglet="offres"]) .entete-logo { height: 40px; }
+#app:has(#contenu[data-onglet="offres"]) .entete h1 { margin-top: 6px; font-size: 16px; }
+#app:has(#contenu[data-onglet="offres"]) .entete small { display: none; }
+#app:has(#contenu[data-onglet="offres"]) .entete-actions .btn.petit { min-height: 36px; font-size: 14px; }
+#app:has(#contenu[data-onglet="offres"]) #zone-enveloppes { min-height: 36px; }
+#app:has(#contenu[data-onglet="offres"]) .enveloppe { width: 36px; height: 36px; }

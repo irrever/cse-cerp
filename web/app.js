@@ -1393,6 +1393,7 @@ function majBarre() {
 async function afficherOnglet() {
   const zone = document.getElementById('contenu');
   if (!zone) return;
+  zone.dataset.onglet = etat.onglet; // l’en-tête se réduit dans l’onglet Avantage CSE (styles.css)
   zone.innerHTML = '<p class="muet">Chargement…</p>';
   try {
     zone.innerHTML = await VUES[etat.onglet]();

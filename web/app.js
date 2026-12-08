@@ -800,6 +800,20 @@ function apiSupabase(sb) {
     return data;
   };
 
+  // Lien signé d'une photo ou d'une pièce, valable une heure. Le même fichier garde son lien pendant 50 minutes : quand la liste
+  // se redessine, le navigateur reprend l'image déjà reçue au lieu de la télécharger à nouveau (ce qui la faisait disparaître).
+  const liensSignes = new Map();
+  const lienSigne = async (bucket, chemin) => {
+    if (!chemin) return '';
+    const cle = `${bucket}/${chemin}`;
+    const garde = liensSignes.get(cle);
+    if (garde && garde.jusqua > Date.now()) return garde.url;
+    const { data, error } = await sb.storage.from(bucket).createSignedUrl(chemin, 3600);
+    if (error) return '';
+    liensSignes.set(cle, { url: data.signedUrl, jusqua: Date.now() + 50 * 60 * 1000 });
+    return data.signedUrl;
+  };
+
   // Désignation : la base répond elle-même (fonction est_destinataire).
   const estDesigne = async () => {
     const { data, error } = await sb.rpc('est_destinataire');
@@ -860,14 +874,10 @@ function apiSupabase(sb) {
       return chemin;
     },
     async urlMedia(chemin) {
-      if (!chemin) return '';
-      const { data, error } = await sb.storage.from('medias').createSignedUrl(chemin, 3600);
-      return error ? '' : data.signedUrl;
+      return lienSigne('medias', chemin);
     },
     async urlPiece(chemin) {
-      if (!chemin) return '';
-      const { data, error } = await sb.storage.from('pieces-jointes').createSignedUrl(chemin, 3600);
-      return error ? '' : data.signedUrl;
+      return lienSigne('pieces-jointes', chemin);
     },
 
     async membres() {

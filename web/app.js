@@ -915,19 +915,18 @@ function apiSupabase(sb) {
     },
     async envoyerDemande(demande, piece) {
       const chemin = piece ? await deposerPiece(piece) : null;
-      // L’identifiant est créé ici : l’appli peut signaler la question ensuite (alerte sur le téléphone).
-      const id = crypto.randomUUID();
-      const { error } = await sb.from('demandes').insert({
-        id,
-        ...demande,
-        ...(chemin ? { piece_jointe: chemin, piece_type: piece.type } : {}),
-      });
+      // La base donne l’identifiant et le rend à l’envoi : l’appli s’en sert pour signaler la question (alerte sur le téléphone).
+      const { data, error } = await sb.from('demandes')
+        .insert({ ...demande, ...(chemin ? { piece_jointe: chemin, piece_type: piece.type } : {}) })
+        .select('id')
+        .single();
       if (error) {
         // La question n'est pas enregistrée : la pièce déposée est retirée.
         if (chemin) await sb.storage.from('pieces-jointes').remove([chemin]);
-        throw error;
+        console.error(error);
+        throw new Error('Votre demande n’a pas pu être envoyée. Réessayez dans un instant.');
       }
-      return id;
+      return data.id;
     },
     async changerTraitee(id, traitee) {
       const { error } = await sb.from('demandes').update({ traitee }).eq('id', id);
@@ -3024,6 +3023,25 @@ async function desactiverAlertes() {
 }
 
 // ---------- événements ----------
+// Les erreurs de la base arrivent en anglais, avec un code à cinq caractères. On affiche une phrase en français ;
+// l’erreur d’origine reste dans la console, pour le dépannage.
+const MESSAGES_BASE = {
+  '42501': 'Vous n’avez pas le droit de faire cela. Si cela continue, prévenez l’administrateur.',
+  '23505': 'Cet élément existe déjà.',
+  '23514': 'Une valeur saisie n’est pas acceptée.',
+  '22P02': 'Une valeur saisie n’est pas valide.',
+};
+function messageUtilisateur(e) {
+  if (/^[0-9A-Z]{5}$/.test(e?.code ?? '')) {
+    console.error(e);
+    return MESSAGES_BASE[e.code] ?? 'Une erreur est survenue. Réessayez, ou prévenez l’administrateur.';
+  }
+  if (/failed to fetch|networkerror|load failed/i.test(String(e?.message ?? ''))) {
+    return 'Connexion impossible. Vérifiez le réseau, puis réessayez.';
+  }
+  return e?.message ?? 'Une erreur est survenue.';
+}
+
 document.addEventListener('submit', async (ev) => {
   const form = ev.target;
   if (!form.dataset.form) return;
@@ -3033,7 +3051,7 @@ document.addEventListener('submit', async (ev) => {
   try {
     await traiter(form);
   } catch (e) {
-    flash(e.message, 'erreur');
+    flash(messageUtilisateur(e), 'erreur');
     if (bouton) bouton.disabled = false;
   }
 });
@@ -3287,7 +3305,7 @@ document.addEventListener('click', async (ev) => {
         break;
     }
   } catch (e) {
-    flash(e.message, 'erreur');
+    flash(messageUtilisateur(e), 'erreur');
     await afficherOnglet();
   }
 });
@@ -3307,7 +3325,7 @@ document.addEventListener('change', async (ev) => {
       flash(el.checked ? 'Personne désignée pour recevoir les demandes.' : 'Désignation retirée.');
     }
   } catch (e) {
-    flash(e.message, 'erreur');
+    flash(messageUtilisateur(e), 'erreur');
   }
   await afficherOnglet();
 });

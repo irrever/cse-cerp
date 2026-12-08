@@ -1926,7 +1926,7 @@ function formActualite(a = {}) {
       <input name="date_evenement" type="datetime-local" value="${esc(versChampLocal(a.date_evenement))}">
     </label>
     <label>Lieu (facultatif) <input name="lieu" value="${esc(a.lieu ?? '')}"></label>
-    <label>Image (facultatif) <input name="image" type="file" accept="image/*"></label>
+    <label>Image (facultatif) <input name="image" type="file"></label>
     ${a.media_path ? '<p class="meta">Une image est déjà jointe. En choisir une autre la remplacera.</p>' : ''}
     <label class="case"><input type="checkbox" name="publie" ${a.publie ? 'checked' : ''}> Publier maintenant</label>
     <div class="actions">
@@ -1946,7 +1946,7 @@ function formOffre(o = {}) {
     <label>Description <textarea name="description">${esc(o.description ?? '')}</textarea></label>
     <label>Lien vers le site <input name="url" type="url" placeholder="https://" value="${esc(o.url ?? '')}"></label>
     <label>Valable jusqu’au (facultatif) <input name="valable_jusqu_au" type="date" value="${esc(o.valable_jusqu_au ?? '')}"></label>
-    <label>Image (facultatif) <input name="image" type="file" accept="image/*"></label>
+    <label>Image (facultatif) <input name="image" type="file"></label>
     ${o.media_path ? '<p class="meta">Une image est déjà jointe. En choisir une autre la remplacera.</p>' : ''}
     <label class="case"><input type="checkbox" name="publie" ${o.publie ? 'checked' : ''}> Publier maintenant</label>
     <div class="actions">

@@ -554,3 +554,11 @@ details[open] > summary::after { transform: rotate(-135deg); }
 #app:has(#contenu[data-onglet="offres"]) .entete-actions .btn.petit { min-height: 36px; font-size: 14px; }
 #app:has(#contenu[data-onglet="offres"]) #zone-enveloppes { min-height: 36px; }
 #app:has(#contenu[data-onglet="offres"]) .enveloppe { width: 36px; height: 36px; }
+
+/* Avantage CSE, sans offre publiée : la page reste figée sous le doigt (ni rebond, ni glissement de l’ensemble, ni actualisation) ;
+   seule la boutique défile. Les autres onglets ne sont pas touchés. */
+@media screen {
+  html:has(.pleine-page) { overscroll-behavior: none; }
+  html:has(.pleine-page) body { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; overscroll-behavior: none; }
+  html:has(.pleine-page) #app { height: 100%; }
+}

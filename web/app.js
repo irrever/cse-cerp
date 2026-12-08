@@ -680,6 +680,20 @@ function apiDemo() {
       c.statut = 'annule';
       ecrireDemo(d);
     },
+    async congesSupprimer(id) {
+      const d = lireDemo();
+      const m = exiger(d);
+      const c = (d.conges ?? []).find((x) => x.id === id && x.membre_id === m.id && x.statut === 'annule');
+      if (!c) throw new Error('Seules les demandes annulées peuvent être supprimées.');
+      d.conges = d.conges.filter((x) => x !== c);
+      ecrireDemo(d);
+    },
+    async congesSupprimerAnnulations() {
+      const d = lireDemo();
+      const m = exiger(d);
+      d.conges = (d.conges ?? []).filter((x) => !(x.membre_id === m.id && x.statut === 'annule'));
+      ecrireDemo(d);
+    },
     async congesMarquerVus() {
       const d = lireDemo();
       const m = exiger(d);
@@ -977,6 +991,14 @@ function apiSupabase(sb) {
     },
     congesAnnuler: async (id) => {
       const { error } = await sb.rpc('annuler_conge', { p_conge: id });
+      if (error) throw error;
+    },
+    congesSupprimer: async (id) => {
+      const { error } = await sb.rpc('supprimer_conge', { p_conge: id });
+      if (error) throw error;
+    },
+    congesSupprimerAnnulations: async () => {
+      const { error } = await sb.rpc('supprimer_annulations');
       if (error) throw error;
     },
     congesMarquerVus: async () => {
@@ -2706,6 +2728,7 @@ const carteConge = (c) => {
         ${c.reponse ? `<p>${paragraphe(c.reponse)}</p>` : ''}
       </div>` : ''}
       ${c.statut === 'en_attente' ? `<button class="btn petit danger" data-action="conge-annuler" data-id="${c.id}">Annuler la demande</button>` : ''}
+      ${c.statut === 'annule' ? `<button class="btn petit danger" data-action="conge-supprimer" data-id="${c.id}">Supprimer</button>` : ''}
     </article>`;
 };
 
@@ -2717,7 +2740,12 @@ async function vueMesConges() {
     await etat.api.congesMarquerVus();
     await rafraichirAvis();
   }
-  return `<section class="bloc"><h2>Mes demandes</h2>${liste}</section>`;
+  // Les annulations se retirent d’un coup, ou une par une (bouton sur chaque carte).
+  const annulees = demandes.filter((c) => c.statut === 'annule').length;
+  const toutes = annulees > 1
+    ? `<p><button class="btn petit danger" data-action="conges-supprimer-annulations">Supprimer mes ${annulees} annulations</button></p>`
+    : '';
+  return `<section class="bloc"><h2>Mes demandes</h2>${toutes}${liste}</section>`;
 }
 
 const carteAValider = (d) => `
@@ -3266,6 +3294,27 @@ document.addEventListener('click', async (ev) => {
         await etat.api.congesAnnuler(id);
         flash('Demande annulée.');
         await rafraichirAvis();
+        await afficherOnglet();
+        break;
+      case 'conge-supprimer':
+        // Même confirmation dans la page que pour les autres suppressions.
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer la suppression';
+          break;
+        }
+        await etat.api.congesSupprimer(id);
+        flash('Demande supprimée.');
+        await afficherOnglet();
+        break;
+      case 'conges-supprimer-annulations':
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer la suppression';
+          break;
+        }
+        await etat.api.congesSupprimerAnnulations();
+        flash('Annulations supprimées.');
         await afficherOnglet();
         break;
       case 'conge-repondre': {

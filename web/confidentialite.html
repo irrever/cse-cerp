@@ -16,9 +16,25 @@
     <h2>Qui est responsable</h2>
     <p>Le CSE de [nom de l’entreprise ou de l’établissement] gère l’espace CSE. Pour exercer vos droits ou poser une question : [adresse de contact].</p>
 
+    <h2>Rien n’est publié, tout reste dans l’application</h2>
+    <ul>
+      <li><strong>Pas de publication sur internet.</strong> Les noms, prénoms et autres informations sur les personnes ne sont publiés nulle part sur internet. Les pages accessibles sans connexion ne contiennent aucune information sur les personnes.</li>
+      <li><strong>Tout est dans l’application.</strong> Les comptes, les demandes, les congés, les périodes fermées et les alertes sont enregistrés dans la base de données de l’application. Ils ne sont copiés dans aucun autre outil, et l’application n’envoie aucun courriel et ne propose aucun export. Seul Supabase, qui héberge l’application, les stocke (voir « Les services extérieurs »).</li>
+      <li><strong>Sans connexion, aucune donnée n’est accessible.</strong> La base de données refuse toute lecture aux visiteurs qui ne sont pas connectés.</li>
+      <li><strong>Les alertes ne disent rien de personnel.</strong> Elles ne contiennent ni nom ni date, seulement un message du type « Une demande de congé est à valider. ».</li>
+      <li><strong>Aucune donnée sensible demandée.</strong> L’application ne demande ni adresse e-mail, ni numéro de téléphone, ni adresse, ni matricule, ni salaire, ni appartenance syndicale. Une pièce jointe peut toutefois contenir de telles informations, comme une fiche de paie : elle n’est alors visible que de son auteur et des personnes désignées pour recevoir les demandes.</li>
+    </ul>
+    <p>Aucun système n’est totalement sans risque. Les mesures suivantes réduisent les risques :</p>
+    <ul>
+      <li>connexion obligatoire, avec son nom, son prénom et un code personnel à six chiffres ;</li>
+      <li>des règles d’accès appliquées par la base de données elle-même, pour chaque type d’information : chacun ne voit que ce que sa fonction lui permet de voir ;</li>
+      <li>les fichiers joints sont dans un espace privé, et ne s’ouvrent que par un lien temporaire d’une heure ;</li>
+      <li>les échanges avec l’application sont chiffrés (adresse en https), et les alertes le sont aussi pendant leur envoi.</li>
+    </ul>
+
     <h2>Les données enregistrées</h2>
     <ul>
-      <li><strong>Votre compte :</strong> identifiant, nom, prénom, rôle (salarié, éditeur ou administrateur) et état (actif ou non). Le code de connexion est géré par le service d’authentification de Supabase.</li>
+      <li><strong>Votre compte :</strong> identifiant de connexion, nom, prénom, statut personnel (votre fonction dans l’entreprise, par exemple « secrétaire » ou « chef d’équipe »), rôle dans l’espace (salarié, éditeur ou administrateur) et état du compte (actif ou non). Le code de connexion est géré par le service d’authentification de Supabase.</li>
       <li><strong>Vos demandes de conseil :</strong> sujet, texte, disponibilités indiquées, date, état (traitée ou non), réponses reçues et, le cas échéant, une pièce jointe (une photo ou un PDF, 5 Mo au maximum).</li>
       <li><strong>Vos demandes de congé :</strong> dates, type, heures éventuelles, motif éventuel, statut, réponse et date de décision.</li>
       <li><strong>Les périodes fermées :</strong> dates, motif facultatif et personne qui les a créées.</li>
@@ -32,10 +48,11 @@
 
     <h2>Qui peut voir quoi</h2>
     <ul>
-      <li>Une demande de conseil n’est visible que de son auteur et des personnes désignées pour la recevoir.</li>
-      <li>Une demande de congé est visible de la personne concernée et de celles qui la valident.</li>
-      <li>Les périodes fermées figurent au calendrier, visible de tous.</li>
-      <li>Les actualités et offres publiées sont visibles de tous les membres connectés.</li>
+      <li><strong>Votre fiche</strong> (identifiant, nom, prénom, statut) : vous et les administrateurs.</li>
+      <li><strong>Une demande de conseil :</strong> son auteur et les personnes désignées pour la recevoir. Les réponses : son auteur et la personne qui a répondu.</li>
+      <li><strong>Une demande de congé :</strong> vous, et les responsables d’exploitation, qui la valident et voient alors votre nom.</li>
+      <li><strong>Les périodes fermées :</strong> leurs dates sont visibles de tous les membres connectés. Le motif n’est visible de tous que si la période a été annoncée ; sinon, seulement des responsables d’exploitation.</li>
+      <li><strong>Les actualités et offres publiées :</strong> tous les membres connectés dont le compte est actif.</li>
     </ul>
 
     <h2>Ce qui reste sur votre téléphone</h2>
@@ -48,13 +65,14 @@
     <h2>Les services extérieurs</h2>
     <ul>
       <li><strong>Supabase</strong> héberge la base de données, les comptes, les fichiers joints et le service d’envoi des alertes. Le projet est dans la région Europe.</li>
-      <li><strong>Le service de notifications de votre navigateur</strong> (par exemple Google sur Android, Apple sur iPhone) achemine les alertes.</li>
+      <li><strong>GitHub Pages</strong> sert les fichiers de l’application (pages, images, textes). Ces fichiers ne contiennent aucune donnée sur les personnes.</li>
+      <li><strong>Le service de notifications de votre navigateur</strong> (par exemple Google sur Android, Apple sur iPhone) achemine les alertes, chiffrées : il ne peut pas en lire le contenu.</li>
       <li><strong>Open-Meteo</strong> fournit la météo, <strong>franceinfo</strong> les titres et les photos de l’onglet Info, et <strong>jsDelivr</strong> la bibliothèque technique qui relie l’application à la base.</li>
     </ul>
     <p>Ces services reçoivent l’adresse IP de votre appareil, comme tout site web.</p>
 
     <h2>Combien de temps</h2>
-    <p>[Durée à fixer par le CSE.] Pour l’instant, une demande et sa pièce jointe ne sont supprimées que par leur auteur, ou quand l’administration supprime la personne. Cette suppression entraîne aussi ses congés, ses abonnements aux alertes et ses consultations. Les réponses qu’elle a données restent, avec son nom, sans lien avec son compte. Une suppression automatique au bout d’une durée donnée n’est pas encore en place.</p>
+    <p>[Durée à fixer par le CSE.] Une demande et sa pièce jointe peuvent être supprimées par leur auteur et par les personnes désignées pour la recevoir ; elles disparaissent aussi quand l’administration supprime la personne. Cette suppression entraîne aussi ses congés, ses abonnements aux alertes et ses consultations. Les réponses qu’elle a données restent, avec son nom, sans lien avec son compte. Une suppression automatique au bout d’une durée donnée n’est pas encore en place.</p>
 
     <h2>Vos droits</h2>
     <p>Vous pouvez demander à voir vos données, les faire corriger ou supprimer, en limiter l’usage, vous y opposer et en obtenir une copie. Écrivez à [adresse de contact]. Vous pouvez aussi saisir la <a href="https://www.cnil.fr/" target="_blank" rel="noopener noreferrer">CNIL</a>.</p>

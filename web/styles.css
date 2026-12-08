@@ -528,6 +528,8 @@ details[open] > summary::after { transform: rotate(-135deg); }
   border-radius: 10px;
   background: var(--blanc);
   margin: 6px 0 12px;
+  /* Essai : demande au navigateur de ne pas faire glisser le cadre de côté. Non vérifié sur téléphone ; le site du partenaire déborde de 15 px. */
+  touch-action: pan-y pinch-zoom;
 }
 /* Sans offre publiée dans l’onglet, la boutique prend toute la hauteur entre l’en-tête et la barre du bas : la page ne défile
    pas autour d’elle, seule la boutique défile. Sans prise en charge de :has, elle garde la hauteur ci-dessus. */

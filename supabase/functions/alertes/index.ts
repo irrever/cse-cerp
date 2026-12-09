@@ -64,7 +64,7 @@ Deno.serve(async (req: Request) => {
   });
   const { data: moi } = await admin
     .from('membres')
-    .select('id, actif, statut_personnel')
+    .select('id, actif, statut_personnel, role')
     .eq('user_id', user.id)
     .maybeSingle();
   if (!moi || !moi.actif) return reponse({ erreur: 'Connexion requise.' }, 403);
@@ -171,10 +171,12 @@ Deno.serve(async (req: Request) => {
         }
       }
     } else if (evenement === 'article') {
-      // Seule la personne qui a publié l’article le signale, une fois, à tout le personnel sauf elle.
+      // Toute personne éditrice qui publie un article le signale, une fois, à tout le personnel sauf elle.
+      // Même règle que la base : seuls les éditeurs et les administrateurs publient un article.
+      if (!['editeur', 'admin'].includes(moi.role)) return reponse({ erreur: 'Réservé aux éditeurs.' }, 403);
       const { data: article } = await admin
-        .from('actualites').select('auteur_user_id, publie').eq('id', id).maybeSingle();
-      if (!article || article.auteur_user_id !== user.id) return reponse({ erreur: 'Article introuvable.' }, 403);
+        .from('actualites').select('publie').eq('id', id).maybeSingle();
+      if (!article) return reponse({ erreur: 'Article introuvable.' }, 403);
       if (article.publie) {
         const { data: pose, error } = await admin
           .from('actualites').update({ alerte_le: maintenant })

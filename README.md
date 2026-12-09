@@ -84,7 +84,7 @@ Ouvrir http://localhost:8080. Comptes de démonstration, code `123456` : Démo A
 - `supabase/functions/inscrire/` : création du compte par la personne, si elle figure sur la liste.
 - `supabase/functions/admin-membres/` : ajout, réinitialisation, rôles, statut et suppression des personnes. Réservée aux administrateurs.
 - `supabase/functions/_shared/` : règle de l'identifiant, commune aux deux fonctions ; `push.ts` : chiffrement et signature des alertes, sans bibliothèque externe.
-- `supabase/functions/alertes/` : envoi des alertes sur le téléphone pour les congés, le Conseil CSE et Info CSE. N'accepte que l'appel de la personne concernée (auteur d'une demande ou d'une question, personne qui a répondu, personne qui a annoncé une fermeture, auteur d'un article publié).
+- `supabase/functions/alertes/` : envoi des alertes sur le téléphone pour les congés, le Conseil CSE et Info CSE. N'accepte que l'appel de la personne concernée (auteur d'une demande ou d'une question, personne qui a répondu, personne qui a annoncé une fermeture, éditeur qui publie un article).
 - `scripts/generer-cles-push.mjs` : création des clés des alertes (étape 10).
 - `web/conges.js` : règles de décompte pour l'aperçu du formulaire. La base fait foi.
 - `tests/` : tests unitaires, lancés avec `node --experimental-strip-types --test tests/conges.test.mjs tests/push.test.mjs` (Node 22 ou plus récent ; passer les fichiers, pas le dossier).

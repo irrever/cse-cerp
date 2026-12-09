@@ -2352,10 +2352,11 @@ async function vueReception() {
 // Boîte de réception : la question d'un bloc, puis sa réponse (écrite ou déjà envoyée) dans un bloc séparé.
 function carteRecue(q, url) {
   const nouvelle = !q.traitee && estNouvelle(q.cree_le, etat.vuAvant.questions);
+  const ouverte = !q.reponse && !q.repondue;
   let suite;
   if (q.reponse) suite = blocReponse(q.reponse, 'Votre réponse');
   else if (q.repondue) suite = '<p class="reponse-prise">Répondue par une autre personne désignée.</p>';
-  else suite = formRendezVous(q) + formReponse(q);
+  else suite = formReponse(q);
   return `
     <article class="carte question-carte">
       <div class="question">
@@ -2363,7 +2364,7 @@ function carteRecue(q, url) {
           ${q.traitee ? '<span class="pastille-ok">Traitée</span>' : '<span class="badge">Non traitée</span>'}${nouvelle ? '<span class="nouveau">Nouvelle</span>' : ''}</p>
         <p class="texte">${paragraphe(q.question)}</p>
         ${blocPiece(q, url)}
-        ${q.disponibilites ? `<div class="dispos"><strong>Disponibilités proposées</strong>${paragraphe(q.disponibilites)}</div>` : ''}
+        ${blocDisponibilites(q, ouverte)}
       </div>
       ${suite}
       <div class="actions question-actions">
@@ -2373,34 +2374,95 @@ function carteRecue(q, url) {
     </article>`;
 }
 
+// Réponse écrite. Quand la personne a proposé des rendez-vous, le choix (confirmer l’un d’eux, ou en proposer un autre)
+// part dans le même envoi que le texte, le rendez-vous en premier.
 function formReponse(q) {
+  const { creneaux } = creneauxDe(q);
+  const rendezVous = creneaux.length ? `
+    <fieldset class="rendez-vous">
+      <legend>Rendez-vous proposés</legend>
+      ${creneaux.map((c) => `
+      <label class="choix-rdv">
+        <input type="radio" name="creneau" value="${esc(c)}">
+        <span>${esc(c)}</span>
+      </label>`).join('')}
+      <details class="modifier-rdv">
+        <summary>Aucun ne vous convient ? Proposez une autre date et heure</summary>
+        <div class="champs-rdv">
+          <label>Jour <input type="date" name="jour" min="${aujourdhuiIso()}"></label>
+          <label>Heure <input type="time" name="heure"></label>
+        </div>
+      </details>
+    </fieldset>` : '';
   return `
   <form class="formulaire reponse-formulaire" data-form="repondre" data-id="${esc(q.id)}">
-    <label>Votre réponse à ${esc(q.auteur)}
-      <textarea name="texte" maxlength="2000" required></textarea>
+    ${rendezVous}
+    <label>${creneaux.length ? `Votre réponse à ${esc(q.auteur)} (facultative si vous choisissez un rendez-vous)` : `Votre réponse à ${esc(q.auteur)}`}
+      <textarea name="texte" maxlength="2000"></textarea>
     </label>
-    <p class="meta">Elle est envoyée seulement à ${esc(q.auteur)}. Une fois envoyée, elle ne peut plus être modifiée.</p>
+    <p class="meta">Elle est envoyée seulement à ${esc(q.auteur)}. ${creneaux.length ? 'Le rendez-vous et votre réponse partent ensemble, le rendez-vous en premier. ' : ''}Une fois envoyée, elle ne peut plus être modifiée.</p>
     <button class="btn" type="submit">Envoyer la réponse</button>
     <p class="message" role="alert"></p>
   </form>`;
 }
 
-// Fixer un rendez-vous : le jour et l’heure choisis sont envoyés comme réponse, à la personne qui a posé la demande.
-function formRendezVous(q) {
+// Une ligne « lundi 21 décembre 2026 à 9 h 00 » du texte de disponibilités est un rendez-vous proposé.
+const CRENEAU_PROPOSE = /\d{4} à \d{1,2} h \d{2}$/;
+
+// Sépare le texte de disponibilités : les rendez-vous proposés, et les autres lignes (préférences, précisions).
+function creneauxDe(q) {
+  const lignes = String(q.disponibilites ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  return {
+    creneaux: lignes.filter((l) => CRENEAU_PROPOSE.test(l)),
+    autres: lignes.filter((l) => !CRENEAU_PROPOSE.test(l)),
+  };
+}
+
+// Disponibilités indiquées, en texte simple. Demande ouverte : les rendez-vous se choisissent dans le formulaire, donc ils ne sont pas répétés ici.
+function blocDisponibilites(q, ouverte) {
+  const { creneaux, autres } = creneauxDe(q);
+  const lignes = ouverte ? autres : [...creneaux, ...autres];
+  if (!lignes.length) return '';
   return `
-  <form class="formulaire rendez-vous-formulaire" data-form="rendez-vous" data-id="${esc(q.id)}">
-    <p class="rendez-vous-titre">Fixer un rendez-vous avec ${esc(q.auteur)}</p>
-    <div class="rendez-vous-champs">
-      <label>Jour <input type="date" name="jour" required></label>
-      <label>Heure <input type="time" name="heure" required></label>
-    </div>
-    <label>Précision (facultatif)
-      <textarea name="precision" maxlength="1500"></textarea>
-    </label>
-    <p class="meta">Une fois validé, le rendez-vous est envoyé à ${esc(q.auteur)} et ne peut plus être modifié.</p>
-    <button class="btn" type="submit">Valider ce rendez-vous</button>
-    <p class="message" role="alert"></p>
-  </form>`;
+    <div class="disponibilites">
+      <p class="disponibilites-titre">${creneaux.length && !ouverte ? 'Rendez-vous proposés' : 'Disponibilités indiquées'}</p>
+      ${lignes.map((l) => `<p class="disponibilites-ligne">${esc(l)}</p>`).join('')}
+    </div>`;
+}
+
+// Date et heure d’une ligne « jeudi 10 décembre 2026 à 9 h 00 », pour refuser un rendez-vous déjà passé.
+function quandDuCreneau(ligne) {
+  const m = /(\d{1,2}) (\S+) (\d{4}) à (\d{1,2}) h (\d{2})$/.exec(ligne);
+  const mois = m ? MOIS_ANNEE.indexOf(m[2]) : -1;
+  return mois < 0 ? null : new Date(Number(m[3]), mois, Number(m[1]), Number(m[4]), Number(m[5]));
+}
+
+// Un seul envoi : le rendez-vous (confirmé ou modifié) en premier, puis le texte de la réponse.
+function composerReponse(fd, avecRendezVous) {
+  const choisi = String(fd.get('creneau') ?? '');
+  const jour = String(fd.get('jour') ?? '');
+  const heure = String(fd.get('heure') ?? '');
+  const reponse = texte(fd.get('texte'));
+  const modifie = jour !== '' || heure !== '';
+  if (choisi && modifie) throw new Error('Choisissez soit un rendez-vous proposé, soit une autre date et heure, pas les deux.');
+  let rendezVous = '';
+  if (choisi) {
+    const quand = quandDuCreneau(choisi);
+    if (quand && quand < new Date()) throw new Error('Ce rendez-vous est déjà passé : proposez une autre date et heure.');
+    rendezVous = `Rendez-vous confirmé : ${choisi}.`;
+  } else if (modifie) {
+    if (!jour || !heure) throw new Error('Indiquez le jour et l’heure du rendez-vous modifié.');
+    const quand = new Date(`${jour}T${heure}`);
+    if (Number.isNaN(quand.getTime())) throw new Error('Le jour ou l’heure n’est pas valable.');
+    if (quand < new Date()) throw new Error('Le rendez-vous modifié doit être à venir.');
+    rendezVous = `Rendez-vous modifié : ${libelleJour(jour)} à ${libelleHeure(heure)}.`;
+  }
+  if (!rendezVous && !reponse) {
+    throw new Error(avecRendezVous ? 'Choisissez un rendez-vous ou écrivez votre réponse.' : 'Écrivez votre réponse.');
+  }
+  const message = [rendezVous, reponse].filter(Boolean).join('\n\n');
+  if ([...message].length > 2000) throw new Error('Votre réponse dépasse 2000 caractères.');
+  return message;
 }
 
 function formQuestion() {
@@ -2763,30 +2825,7 @@ async function traiter(form) {
   if (type === 'conge') return envoyerCongeDepuisFormulaire(fd);
   if (type === 'fermer-periode') return fermerPeriodeDepuisFormulaire(fd);
   if (type === 'repondre') {
-    const reponse = texte(fd.get('texte'));
-    if (!reponse) throw new Error('Écrivez votre réponse.');
-    if ([...reponse].length > 2000) throw new Error('Votre réponse dépasse 2000 caractères.');
-    try {
-      await etat.api.repondre(form.dataset.id, reponse);
-    } catch (e) {
-      // Une autre personne désignée a répondu entre-temps : on affiche la situation à jour, sans garder le formulaire.
-      if (e.message !== MSG_DEJA_REPONDU) throw e;
-      flash('Une autre personne désignée a déjà répondu à cette demande.', 'erreur');
-      return rendre();
-    }
-    void alerterSansBloquer('reponse_conseil', form.dataset.id);
-    flash('Réponse envoyée. Seule la personne qui a posé la demande la voit.');
-    return rendre();
-  }
-  if (type === 'rendez-vous') {
-    const jour = String(fd.get('jour') ?? '');
-    const heure = String(fd.get('heure') ?? '');
-    const quand = new Date(`${jour}T${heure}`);
-    if (!jour || !heure || Number.isNaN(quand.getTime())) throw new Error('Choisissez le jour et l’heure du rendez-vous.');
-    if (quand < new Date()) throw new Error('Le rendez-vous doit être à venir.');
-    const precision = texte(fd.get('precision'));
-    const message = `Rendez-vous confirmé : ${libelleJour(jour)} à ${libelleHeure(heure)}.${precision ? `\n\n${precision}` : ''}`;
-    if ([...message].length > 2000) throw new Error('La précision est trop longue.');
+    const message = composerReponse(fd, form.querySelector('input[name="creneau"]') !== null);
     try {
       await etat.api.repondre(form.dataset.id, message);
     } catch (e) {
@@ -2796,7 +2835,7 @@ async function traiter(form) {
       return rendre();
     }
     void alerterSansBloquer('reponse_conseil', form.dataset.id);
-    flash('Rendez-vous envoyé. Seule la personne qui a posé la demande le voit.');
+    flash('Réponse envoyée. Seule la personne qui a posé la demande la voit.');
     return rendre();
   }
   if (type === 'question') {

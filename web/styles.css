@@ -349,15 +349,23 @@ details[open] > summary::after { transform: rotate(-135deg); }
   font-size: 15px; font-weight: 600;
 }
 .question-carte .bouton-supprimer[data-confirme="1"] { background: var(--rouge); color: #fff; }
-.question-carte .dispos {
-  margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #f4f6f9;
-  font-size: 16px; line-height: 1.45; color: #1f2937;
+.question-carte .disponibilites { margin: 16px 0 0; }
+.question-carte .disponibilites-titre {
+  margin: 0 0 6px; font-size: 14px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: #3d4652;
 }
-.question-carte .dispos strong { display: block; margin-bottom: 4px; font-size: 14px; color: var(--gris); }
-.question-carte .rendez-vous-formulaire { margin: 0; padding: 16px; border-top: 1px solid #d9dee6; background: var(--vert-clair); }
-.question-carte .rendez-vous-titre { margin: 0; font-size: 17px; font-weight: 700; color: var(--vert); }
-.rendez-vous-champs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 380px) { .rendez-vous-champs { grid-template-columns: 1fr; } }
+.question-carte .disponibilites-ligne { margin: 0 0 6px; font-size: 16px; line-height: 1.45; }
+/* Choix du rendez-vous : une ligne par créneau proposé, assez grande pour un doigt */
+.question-carte .reponse-formulaire fieldset.rendez-vous { margin: 0; padding: 0; border: 0; min-width: 0; }
+.question-carte .reponse-formulaire fieldset.rendez-vous legend { padding: 0; margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.question-carte .choix-rdv {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; border-top: 1px solid #d9dee6;
+  font-size: 17px; font-weight: 500;
+}
+.question-carte .choix-rdv input[type="radio"] { width: 22px; height: 22px; flex-shrink: 0; margin: 0; padding: 0; }
+.question-carte .modifier-rdv { padding: 8px 0 0; border-top: 1px solid #d9dee6; }
+.question-carte .modifier-rdv summary { min-height: 44px; font-size: 16px; font-weight: 600; }
+.question-carte .champs-rdv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 0 4px; }
+@media (max-width: 380px) { .question-carte .champs-rdv { grid-template-columns: 1fr; } }
 /* Pastille rouge, sur Actualités (nouvelles) et sur Questions (réponses) : au-dessus du libellé, pour ne pas recouvrir
    le libellé voisin sur une barre à six onglets. */
 #zone-onglets { display: contents; }

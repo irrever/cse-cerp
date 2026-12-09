@@ -1414,21 +1414,26 @@ function majBarre() {
 
 // Une photo qui ne s'affiche pas (réseau coupé un instant), ou dont le lien n'a pas pu être obtenu à l'affichage, est demandée
 // à nouveau avec un lien neuf, à des délais qui s'allongent. Les essais s'arrêtent quand la fiche n'est plus à l'écran.
+// Un élément porte le chemin du fichier (data-chemin) : une image reçoit une adresse dans src, un lien dans href.
+// Une pièce jointe (data-piece) est dans le bucket « pieces-jointes », les autres photos dans « medias ».
 const DELAIS_PHOTO = [2000, 5000, 10000, 20000, 40000];
 function reessayerPhotos(zone) {
-  zone.querySelectorAll('img.carte-photo').forEach((img) => {
+  zone.querySelectorAll('[data-chemin]').forEach((el) => {
+    const attribut = el.tagName === 'IMG' ? 'src' : 'href';
     let essais = 0;
     const relancer = () => {
       if (essais >= DELAIS_PHOTO.length) return;
       setTimeout(async () => {
-        if (!img.isConnected) return;
-        const lien = await etat.api.urlMedia(img.dataset.chemin, true);
-        if (lien) img.src = lien;
+        if (!el.isConnected) return;
+        const lien = el.hasAttribute('data-piece')
+          ? await etat.api.urlPiece(el.dataset.chemin, true)
+          : await etat.api.urlMedia(el.dataset.chemin, true);
+        if (lien) el.setAttribute(attribut, lien);
         else relancer();
       }, DELAIS_PHOTO[essais++]);
     };
-    if (!img.getAttribute('src')) relancer();
-    img.addEventListener('error', relancer);
+    if (!el.getAttribute(attribut)) relancer();
+    if (el.tagName === 'IMG') el.addEventListener('error', relancer);
   });
 }
 
@@ -2050,7 +2055,7 @@ async function vueOffres() {
     const lien = /^https?:\/\//i.test(o.url || '') ? o.url : '';
     return `
     <article class="carte">
-      ${images[i] ? `<img src="${esc(images[i])}" alt="">` : ''}
+      ${o.media_path ? `<img class="carte-photo" data-chemin="${esc(o.media_path)}"${images[i] ? ` src="${esc(images[i])}"` : ''} alt="">` : ''}
       <div class="partenaire">${esc(o.partenaire)}${o.publie ? '' : ' <span class="badge">Brouillon</span>'}</div>
       <h2>${esc(o.titre)}</h2>
       ${o.description ? `<p>${paragraphe(o.description)}</p>` : ''}
@@ -2166,23 +2171,26 @@ async function rafraichirMesQuestions(message) {
   const mes = await etat.api.mesDemandes();
   const liens = await Promise.all(mes.map(urlPieceDe));
   zone.innerHTML = (message ? `<p class="succes">${esc(message)}</p>` : '') + listeMesQuestions(mes, liens);
+  reessayerPhotos(zone); // la liste redessinée garde la même reprise des photos que l'affichage de l'onglet
   await rafraichirAvis();
 }
 
 // Adresse temporaire d'une pièce jointe, pour l'afficher ou l'ouvrir. Vide si elle n'est pas disponible.
 const urlPieceDe = (q) => (q.piece_jointe ? etat.api.urlPiece(q.piece_jointe).catch(() => '') : '');
 
-// Pièce jointe d'une question : une photo s'affiche, un PDF s'ouvre dans un nouvel onglet.
+// Pièce jointe d'une question : une photo s'affiche, un PDF s'ouvre dans un nouvel onglet. Sans adresse encore obtenue, la pièce
+// garde sa place : reessayerPhotos demande l'adresse à nouveau, comme pour les publications.
 function blocPiece(q, url) {
   if (!q.piece_jointe) return '';
-  if (!url) return '<p class="meta">Pièce jointe indisponible pour le moment.</p>';
+  const repere = `data-chemin="${esc(q.piece_jointe)}" data-piece`;
+  const lien = url ? ` href="${esc(url)}"` : '';
   if (q.piece_type === 'application/pdf') {
-    return `<p><a class="btn petit secondaire" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ouvrir le PDF joint</a></p>`;
+    return `<p><a class="btn petit secondaire" ${repere}${lien} target="_blank" rel="noopener noreferrer">Ouvrir le PDF joint</a></p>`;
   }
   return `
     <div class="piece-jointe">
-      <a class="piece" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(url)}" alt="Photo jointe à la demande"></a>
-      <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ouvrir la photo en grand</a>
+      <a class="piece" ${repere}${lien} target="_blank" rel="noopener noreferrer"><img ${repere}${url ? ` src="${esc(url)}"` : ''} alt="Photo jointe à la demande"></a>
+      <a ${repere}${lien} target="_blank" rel="noopener noreferrer">Ouvrir la photo en grand</a>
     </div>`;
 }
 

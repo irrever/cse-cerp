@@ -17,9 +17,15 @@ export const CONFIG = {
     flux: 'https://www.franceinfo.fr/titres.rss',
     nombre: 3,
   },
-  // Actualités locales : un lien vers Dijon Actualités, affiché juste après la météo dans l'onglet Info / météo.
-  // Un site extérieur : il s'ouvre dans un nouvel onglet.
+  // Actualités locales, juste après la météo : les trois derniers articles d'un flux RSS public de Dijon, avec leur image.
+  // Un clic ouvre l'article sur le site, dans un nouvel onglet. Le lien du bas renvoie au site d'information siteLocal.
   actualitesLocales: {
+    libelle: 'Le Bonbon Dijon',
+    lien: 'https://lebonbon.fr/dijon/actu/',
+    flux: 'https://rss.lebonbon.fr/feeds/dijon',
+    nombre: 3,
+  },
+  siteLocal: {
     libelle: 'Dijon Actualités',
     lien: 'https://dijon-actualites.fr/',
   },

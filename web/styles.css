@@ -315,12 +315,12 @@ details[open] > summary::after { transform: rotate(-135deg); }
 /* Questions : chaque question forme un bloc, avec son état en tête, en couleur forte. La question est sur fond blanc ;
    la réponse est bleue, avec un filet. On voit tout de suite ce qui a été demandé et ce qui a été répondu. */
 .question-carte { padding: 0; overflow: hidden; }
-.question-carte .question { padding: 16px; }
+.question-carte .question { padding: 18px; }
 .question-carte .etiquette {
-  margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em;
-  text-transform: uppercase; color: var(--gris);
+  margin: 0 0 6px; font-size: 14px; font-weight: 700; letter-spacing: .02em;
+  text-transform: uppercase; color: #3d4652;
 }
-.question-carte .texte { margin: 0; }
+.question-carte .texte { margin: 0; font-size: 17px; line-height: 1.45; }
 .question-carte .reponse {
   margin: 0; padding: 14px 16px; border-left: 4px solid var(--bleu); background: var(--bleu-clair);
 }
@@ -349,6 +349,15 @@ details[open] > summary::after { transform: rotate(-135deg); }
   font-size: 15px; font-weight: 600;
 }
 .question-carte .bouton-supprimer[data-confirme="1"] { background: var(--rouge); color: #fff; }
+.question-carte .dispos {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #f4f6f9;
+  font-size: 16px; line-height: 1.45; color: #1f2937;
+}
+.question-carte .dispos strong { display: block; margin-bottom: 4px; font-size: 14px; color: var(--gris); }
+.question-carte .rendez-vous-formulaire { margin: 0; padding: 16px; border-top: 1px solid #d9dee6; background: var(--vert-clair); }
+.question-carte .rendez-vous-titre { margin: 0; font-size: 17px; font-weight: 700; color: var(--vert); }
+.rendez-vous-champs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 380px) { .rendez-vous-champs { grid-template-columns: 1fr; } }
 /* Pastille rouge, sur Actualités (nouvelles) et sur Questions (réponses) : au-dessus du libellé, pour ne pas recouvrir
    le libellé voisin sur une barre à six onglets. */
 #zone-onglets { display: contents; }

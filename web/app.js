@@ -1322,11 +1322,44 @@ async function rafraichirAvis() {
   majVolet(avis);
   avisCourant = avis;
   majBarre();
+  return true; // quelque chose a changé
+}
+
+// Redessine la liste ouverte (demandes reçues, mes demandes) quand un avis change, sans effacer une saisie en cours.
+async function redessinerOuvert() {
+  const zone = document.getElementById('contenu');
+  if (!zone || formulaireEnCours()) return;
+  try {
+    const html = await VUES[etat.onglet]();
+    if (formulaireEnCours()) return; // la personne a commencé à écrire pendant le relevé
+    zone.innerHTML = html;
+    reessayerPhotos(zone);
+  } catch (_) {
+    // hors connexion ou erreur passagère : le prochain relevé réessaiera
+  }
+}
+
+// Vrai si une zone de saisie du contenu contient du texte ou a le focus : la liste ne se redessine pas à ce moment-là.
+function formulaireEnCours() {
+  const zone = document.getElementById('contenu');
+  if (!zone) return false;
+  const champs = zone.querySelectorAll('textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])');
+  return [...champs].some((c) => c === document.activeElement || c.value.trim() !== '');
 }
 
 // Relevé toutes les 60 secondes, et à chaque retour sur l'application (écran rallumé, onglet réaffiché).
+// Si un avis a changé pendant que la boîte ou « Mes demandes » est ouverte, la liste se met à jour aussi.
 function demarrerAvis() {
-  const relever = () => { rafraichirAvis(); rafraichirActus(); };
+  // Si une saisie est en cours au moment du changement, la liste attend qu'elle soit terminée pour se mettre à jour.
+  let listeEnAttente = false;
+  const relever = async () => {
+    if (await rafraichirAvis()) listeEnAttente = true;
+    if (listeEnAttente && ['reception', 'questions'].includes(etat.onglet) && !formulaireEnCours()) {
+      listeEnAttente = false;
+      void redessinerOuvert();
+    }
+    rafraichirActus();
+  };
   setInterval(relever, 60000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) relever();
@@ -2322,7 +2355,7 @@ function carteRecue(q, url) {
   let suite;
   if (q.reponse) suite = blocReponse(q.reponse, 'Votre réponse');
   else if (q.repondue) suite = '<p class="reponse-prise">Répondue par une autre personne désignée.</p>';
-  else suite = formReponse(q);
+  else suite = formRendezVous(q) + formReponse(q);
   return `
     <article class="carte question-carte">
       <div class="question">
@@ -2330,7 +2363,7 @@ function carteRecue(q, url) {
           ${q.traitee ? '<span class="pastille-ok">Traitée</span>' : '<span class="badge">Non traitée</span>'}${nouvelle ? '<span class="nouveau">Nouvelle</span>' : ''}</p>
         <p class="texte">${paragraphe(q.question)}</p>
         ${blocPiece(q, url)}
-        ${q.disponibilites ? `<p class="meta">Disponibilités :<br>${paragraphe(q.disponibilites)}</p>` : ''}
+        ${q.disponibilites ? `<div class="dispos"><strong>Disponibilités proposées</strong>${paragraphe(q.disponibilites)}</div>` : ''}
       </div>
       ${suite}
       <div class="actions question-actions">
@@ -2348,6 +2381,24 @@ function formReponse(q) {
     </label>
     <p class="meta">Elle est envoyée seulement à ${esc(q.auteur)}. Une fois envoyée, elle ne peut plus être modifiée.</p>
     <button class="btn" type="submit">Envoyer la réponse</button>
+    <p class="message" role="alert"></p>
+  </form>`;
+}
+
+// Fixer un rendez-vous : le jour et l’heure choisis sont envoyés comme réponse, à la personne qui a posé la demande.
+function formRendezVous(q) {
+  return `
+  <form class="formulaire rendez-vous-formulaire" data-form="rendez-vous" data-id="${esc(q.id)}">
+    <p class="rendez-vous-titre">Fixer un rendez-vous avec ${esc(q.auteur)}</p>
+    <div class="rendez-vous-champs">
+      <label>Jour <input type="date" name="jour" required></label>
+      <label>Heure <input type="time" name="heure" required></label>
+    </div>
+    <label>Précision (facultatif)
+      <textarea name="precision" maxlength="1500"></textarea>
+    </label>
+    <p class="meta">Une fois validé, le rendez-vous est envoyé à ${esc(q.auteur)} et ne peut plus être modifié.</p>
+    <button class="btn" type="submit">Valider ce rendez-vous</button>
     <p class="message" role="alert"></p>
   </form>`;
 }
@@ -2725,6 +2776,27 @@ async function traiter(form) {
     }
     void alerterSansBloquer('reponse_conseil', form.dataset.id);
     flash('Réponse envoyée. Seule la personne qui a posé la demande la voit.');
+    return rendre();
+  }
+  if (type === 'rendez-vous') {
+    const jour = String(fd.get('jour') ?? '');
+    const heure = String(fd.get('heure') ?? '');
+    const quand = new Date(`${jour}T${heure}`);
+    if (!jour || !heure || Number.isNaN(quand.getTime())) throw new Error('Choisissez le jour et l’heure du rendez-vous.');
+    if (quand < new Date()) throw new Error('Le rendez-vous doit être à venir.');
+    const precision = texte(fd.get('precision'));
+    const message = `Rendez-vous confirmé : ${libelleJour(jour)} à ${libelleHeure(heure)}.${precision ? `\n\n${precision}` : ''}`;
+    if ([...message].length > 2000) throw new Error('La précision est trop longue.');
+    try {
+      await etat.api.repondre(form.dataset.id, message);
+    } catch (e) {
+      // Une autre personne désignée a répondu entre-temps : on affiche la situation à jour, sans garder le formulaire.
+      if (e.message !== MSG_DEJA_REPONDU) throw e;
+      flash('Une autre personne désignée a déjà répondu à cette demande.', 'erreur');
+      return rendre();
+    }
+    void alerterSansBloquer('reponse_conseil', form.dataset.id);
+    flash('Rendez-vous envoyé. Seule la personne qui a posé la demande le voit.');
     return rendre();
   }
   if (type === 'question') {

@@ -802,7 +802,8 @@ function apiSupabase(sb) {
 
   // Lien signé d'une photo ou d'une pièce, valable une heure. Le même fichier garde son lien pendant 50 minutes : quand la liste
   // se redessine, le navigateur reprend l'image déjà reçue au lieu de la télécharger à nouveau. Un échec passager de la signature
-  // est réessayé une fois ; s'il dure, on garde le dernier lien connu plutôt que de faire disparaître la photo.
+  // est réessayé une fois ; s'il dure, on garde le dernier lien connu. Sans lien connu, la fiche reste avec sa photo à demander
+  // (reessayerPhotos la redemande à des délais croissants).
   const liensSignes = new Map();
   const signer = async (bucket, chemin) => {
     const { data, error } = await sb.storage.from(bucket).createSignedUrl(chemin, 3600);
@@ -1411,13 +1412,23 @@ function majBarre() {
   if (zone) zone.innerHTML = navigation(avisCourant);
 }
 
-// Une photo qui ne s'affiche pas (réseau coupé un instant) est demandée une fois de plus, avec un lien neuf.
+// Une photo qui ne s'affiche pas (réseau coupé un instant), ou dont le lien n'a pas pu être obtenu à l'affichage, est demandée
+// à nouveau avec un lien neuf, à des délais qui s'allongent. Les essais s'arrêtent quand la fiche n'est plus à l'écran.
+const DELAIS_PHOTO = [2000, 5000, 10000, 20000, 40000];
 function reessayerPhotos(zone) {
   zone.querySelectorAll('img.carte-photo').forEach((img) => {
-    img.addEventListener('error', async () => {
-      const lien = await etat.api.urlMedia(img.dataset.chemin, true);
-      if (lien) img.src = lien;
-    }, { once: true });
+    let essais = 0;
+    const relancer = () => {
+      if (essais >= DELAIS_PHOTO.length) return;
+      setTimeout(async () => {
+        if (!img.isConnected) return;
+        const lien = await etat.api.urlMedia(img.dataset.chemin, true);
+        if (lien) img.src = lien;
+        else relancer();
+      }, DELAIS_PHOTO[essais++]);
+    };
+    if (!img.getAttribute('src')) relancer();
+    img.addEventListener('error', relancer);
   });
 }
 
@@ -2004,7 +2015,7 @@ async function listeActus(items) {
   const images = await Promise.all(items.map((a) => etat.api.urlMedia(a.media_path)));
   return items.map((a, i) => `
     <article class="carte">
-      ${images[i] ? `<img class="carte-photo" data-chemin="${esc(a.media_path)}" src="${esc(images[i])}" alt="">` : ''}
+      ${a.media_path ? `<img class="carte-photo" data-chemin="${esc(a.media_path)}"${images[i] ? ` src="${esc(images[i])}"` : ''} alt="">` : ''}
       <div class="meta">${a.date_evenement ? `Le ${esc(dateHeure(a.date_evenement))}` : ''}${a.lieu ? ` · ${esc(a.lieu)}` : ''}${a.publie ? '' : ' <span class="badge">Brouillon</span>'}</div>
       <h2>${esc(a.titre)}</h2>
       ${a.texte ? `<p>${paragraphe(a.texte)}</p>` : ''}

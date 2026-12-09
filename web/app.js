@@ -207,12 +207,12 @@ const visuel = (titre, sous, couleur) => {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 };
 
-// Dates de démonstration : un jour ouvré (ni week-end, ni jour férié), à n jours d’aujourd’hui.
+// Dates de démonstration : un jour ouvré (ni dimanche, ni jour férié), à n jours d’aujourd’hui.
 const jourOuvreDans = (n) => {
   const d = new Date();
   d.setDate(d.getDate() + n);
   let k = Conges.cleDeDate(d);
-  while ([0, 6].includes(Conges.jourSemaine(k)) || Conges.estFerie(k)) {
+  while (Conges.jourSemaine(k) === 0 || Conges.estFerie(k)) {
     d.setDate(d.getDate() + 1);
     k = Conges.cleDeDate(d);
   }
@@ -2805,7 +2805,7 @@ function decalerMois(c, n) {
   if (nouveau >= aujourdhuiIso().slice(0, 7)) c.mois = nouveau; // pas de mois passé
 }
 
-// Calendrier : jours passés et fermés désactivés ; fermés hachurés ; week-ends et jours fériés estompés (non comptés).
+// Calendrier : jours passés et fermés désactivés ; fermés hachurés ; dimanches et jours fériés estompés (non comptés).
 function calendrierConge(periodes, c) {
   const [annee, mois] = c.mois.split('-').map(Number);
   const aujourdhui = aujourdhuiIso();
@@ -2814,7 +2814,7 @@ function calendrierConge(periodes, c) {
   const cases = Conges.grilleMois(annee, mois).map((k) => {
     if (!k) return '<span aria-hidden="true"></span>';
     const fermee = ferme(k);
-    const nonCompte = Conges.estFerie(k) || [0, 6].includes(Conges.jourSemaine(k));
+    const nonCompte = Conges.estFerie(k) || Conges.jourSemaine(k) === 0;
     const dedans = Boolean(c.debut) && k > c.debut && k < fin;
     const choisi = k === c.debut || (Boolean(c.fin) && k === c.fin);
     const classes = [k === aujourdhui ? 'aujourdhui' : '', nonCompte ? 'conge-non-ouvre' : '', fermee ? 'conge-ferme' : '', dedans ? 'conge-dans' : ''].join(' ');
@@ -2834,7 +2834,7 @@ function calendrierConge(periodes, c) {
       </div>
       <p class="meta">${c.partielle
         ? 'Touchez le jour de l’absence. Hachurés : fermés aux congés.'
-        : 'Touchez le premier jour, puis le dernier. Hachurés : fermés aux congés. Les week-ends et jours fériés ne sont pas comptés.'}</p>
+        : 'Touchez le premier jour, puis le dernier. Hachurés : fermés aux congés. Les dimanches et jours fériés ne sont pas comptés.'}</p>
       <button type="button" class="btn petit secondaire" data-action="conge-effacer">Effacer la sélection</button>
     </div>`;
 }

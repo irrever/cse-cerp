@@ -1,5 +1,5 @@
 // Congés : calendrier, horaires et décompte, partagés par l’écran et par les tests (tests/conges.test.mjs).
-// Le décompte qui fait foi est celui de la base (migration 0010, fonction jours_ouvres) : ce module le reproduit
+// Le décompte qui fait foi est celui de la base (fonction jours_ouvres, migrations 0010 puis 0016) : ce module le reproduit
 // pour l’aperçu, et les tests vérifient qu’il donne le même résultat. Aucun accès au réseau ici.
 
 // Heures d’absence : de 5 h 00 à 20 h 30, au quart d’heure. Aucune pause n’est retirée : chacun donne les heures qu’il travaille.
@@ -97,6 +97,7 @@ export function minutesAbsentes(debut, fin) {
 }
 
 // Nombre de jours ouvrés d’une demande, arrondi à deux décimales. Sans heures, chaque jour ouvré compte pour 1.
+// Les samedis sont des jours ouvrés (travaillés dans l’entreprise) ; les dimanches, jours fériés et jours fermés ne comptent pas.
 // Avec des heures (une seule journée), l’absence se compte en heures sur 7 heures, sans dépasser un jour.
 export function decompte({ debut, fin = '', heureDebut = '', heureFin = '', ferme = () => false }) {
   if (!debut) return 0;
@@ -107,7 +108,7 @@ export function decompte({ debut, fin = '', heureDebut = '', heureFin = '', ferm
   let jours = 0;
   for (let d = dateDeCle(debut); cleDeDate(d) <= dernier; d = jourSuivant(d)) {
     const k = cleDeDate(d);
-    if (jourSemaine(k) === 0 || jourSemaine(k) === 6 || estFerie(k) || ferme(k)) continue;
+    if (jourSemaine(k) === 0 || estFerie(k) || ferme(k)) continue;
     jours += partielle ? Math.min(1, minutesAbsentes(hd, hf) / MINUTES_JOUR) : 1;
   }
   return Math.round(jours * 100) / 100;
@@ -138,7 +139,7 @@ export function libelleDates({ debut, fin = '', heureDebut = '', heureFin = '' }
 }
 
 // Bilan d’une demande saisie : le nombre de jours et, s’il y a lieu, le premier problème à signaler.
-// Mêmes règles que demander_conge (migration 0010) ; la base refuse de toute façon ce qui ne passe pas.
+// Mêmes règles que demander_conge (migrations 0010 et 0016) ; la base refuse de toute façon ce qui ne passe pas.
 export function bilanDemande({
   debut = '', fin = '', heureDebut = '', heureFin = '', partielle = false, aujourdhui, ferme = () => false, chevauche = () => false,
 }) {

@@ -38,10 +38,11 @@ test('décompte : une journée de 7 heures, aucune pause retirée', () => {
   assert.equal(decompte({ debut: '2027-01-18', fin: '2027-01-18', heureDebut: '05:00', heureFin: '20:30' }), 1, 'plus de 7 heures : plafonné à une journée');
 });
 
-test('décompte : week-ends, jours fériés, 26 décembre et Vendredi saint', () => {
-  assert.equal(decompte({ debut: '2026-12-24', fin: '2026-12-28' }), 2, 'jeudi 24 et lundi 28 seulement');
+test('décompte : dimanches, jours fériés, 26 décembre et Vendredi saint', () => {
+  assert.equal(decompte({ debut: '2026-12-24', fin: '2026-12-28' }), 3, 'jeudi 24, samedi 26 et lundi 28 ; vendredi 25 férié, dimanche 27 non compté');
   assert.equal(decompte({ debut: '2026-12-25', fin: '2026-12-25' }), 0, 'jour férié');
-  assert.equal(decompte({ debut: '2026-12-26', fin: '2026-12-27' }), 0, 'samedi et dimanche');
+  assert.equal(decompte({ debut: '2026-12-26', fin: '2026-12-27' }), 1, 'samedi compté, dimanche non');
+  assert.equal(decompte({ debut: '2026-12-27', fin: '2026-12-27' }), 0, 'dimanche seul');
   assert.equal(decompte({ debut: '2025-12-26', fin: '2025-12-26' }), 1, '26 décembre : jour ouvré');
   assert.equal(decompte({ debut: '2027-03-26', fin: '2027-03-26' }), 1, 'Vendredi saint : jour ouvré');
   assert.equal(decompte({ debut: '2025-12-26', fin: '2025-12-26', heureDebut: '11:00', heureFin: '16:30' }), 0.79, 'heures un jour ouvré');
@@ -50,7 +51,7 @@ test('décompte : week-ends, jours fériés, 26 décembre et Vendredi saint', ()
 test('décompte : une période fermée ne compte pas', () => {
   const ferme = (k) => k >= '2026-12-14' && k <= '2026-12-18';
   assert.equal(decompte({ debut: '2026-12-14', fin: '2026-12-18', ferme }), 0);
-  assert.equal(decompte({ debut: '2026-12-14', fin: '2026-12-21', ferme }), 1, 'seul le lundi 21 n’est pas fermé');
+  assert.equal(decompte({ debut: '2026-12-14', fin: '2026-12-21', ferme }), 2, 'le samedi 19 et le lundi 21 ne sont pas fermés');
 });
 
 test('heures d’absence : quart d’heure, plage 5 h 00 à 20 h 30', () => {
@@ -80,6 +81,8 @@ test('libellés des dates et des nombres', () => {
 test('bilan d’une demande : refus et messages', () => {
   const base = { aujourdhui: '2026-12-07' };
   assert.deepEqual(bilanDemande({ ...base, debut: '2026-12-28', fin: '2026-12-31' }), { nombre: 4, erreur: '' });
+  assert.deepEqual(bilanDemande({ ...base, debut: '2026-12-26' }), { nombre: 1, erreur: '' }, 'un samedi se demande');
+  assert.match(bilanDemande({ ...base, debut: '2026-12-27' }).erreur, /Aucun jour ouvré/, 'un dimanche seul ne se demande pas');
   assert.deepEqual(bilanDemande({ ...base, debut: '2027-01-18', heureDebut: '11:00', heureFin: '16:30' }), { nombre: 0.79, erreur: '' });
   assert.match(bilanDemande({ ...base, debut: '2026-12-01', fin: '2026-12-02' }).erreur, /passé/);
   assert.match(bilanDemande({ ...base, debut: '2027-01-18', heureDebut: '04:30', heureFin: '16:30' }).erreur, /5 h 00/);
@@ -116,5 +119,6 @@ test('absence de quelques heures : un seul jour, les deux heures obligatoires', 
   assert.match(bilanDemande({ ...base, debut: '2027-01-18', heureDebut: '11:00' }).erreur, /Choisissez l’heure de départ et l’heure de retour/);
   assert.match(bilanDemande({ ...base, debut: '2027-01-18', fin: '2027-01-19', heureDebut: '11:00', heureFin: '16:30' }).erreur, /un seul jour/);
   assert.deepEqual(bilanDemande({ ...base, debut: '2027-01-18', heureDebut: '11:30', heureFin: '16:00' }), { nombre: 0.64, erreur: '' }, '270 min sur 420');
+  assert.deepEqual(bilanDemande({ ...base, debut: '2026-12-26', heureDebut: '09:00', heureFin: '12:00' }), { nombre: 0.43, erreur: '' }, 'un samedi se compte en heures comme un autre jour');
   assert.match(bilanDemande({ ...base, debut: '2027-01-18', heureDebut: '16:00', heureFin: '11:30' }).erreur, /après l’heure de départ/);
 });

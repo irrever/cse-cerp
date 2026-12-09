@@ -14,12 +14,16 @@ const CORS = {
 };
 
 const reponse = (corps: unknown, statut = 200) => {
-  // Diagnostic temporaire : chaque refus est écrit dans les journaux de la fonction, avec son motif.
-  if (statut >= 400) console.log(`alertes ${statut} ${JSON.stringify(corps)}`);
   return new Response(JSON.stringify(corps), {
     status: statut,
     headers: { ...CORS, 'Content-Type': 'application/json' },
   });
+};
+
+// Une lecture qui échoue (droits, base injoignable…) n’est pas une ligne absente : elle remonte avec son motif, en erreur 500.
+const lire = (resultat: { data: any; error: { message: string } | null }): any => {
+  if (resultat.error) throw new Error(resultat.error.message);
+  return resultat.data;
 };
 
 const EVENEMENTS = ['demande', 'reponse', 'fermeture', 'demande_conseil', 'reponse_conseil', 'article'];
@@ -65,11 +69,15 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, cleService, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: moi } = await admin
+  const { data: moi, error: erreurMoi } = await admin
     .from('membres')
     .select('id, actif, statut_personnel, role')
     .eq('user_id', user.id)
     .maybeSingle();
+  if (erreurMoi) {
+    console.error('alertes, lecture des membres :', erreurMoi.message);
+    return reponse({ erreur: erreurMoi.message }, 500);
+  }
   if (!moi || !moi.actif) return reponse({ erreur: 'Connexion requise.' }, 403);
 
   const corps = (await req.json().catch(() => ({}))) as { evenement?: unknown; id?: unknown };
@@ -77,8 +85,6 @@ Deno.serve(async (req: Request) => {
   const id = String(corps.id ?? '');
   if (!EVENEMENTS.includes(evenement)) return reponse({ erreur: 'Alerte inconnue.' }, 400);
   if (!UUID.test(id)) return reponse({ erreur: 'Identifiant incorrect.' }, 400);
-  // Diagnostic temporaire : chaque appel valide est noté, avec le type d'alerte et le rôle de l'appelant.
-  console.log(`alertes appel ${evenement} (rôle ${moi.role})`);
 
   // Envoie le même texte à tous les téléphones de ces personnes. Un abonnement expiré (404 ou 410) est retiré.
   const envoyerA = async (membres: string[], texte: string, lien = LIEN_CONGES): Promise<number> => {
@@ -110,7 +116,7 @@ Deno.serve(async (req: Request) => {
 
     if (evenement === 'demande') {
       // Seule la personne qui a fait la demande la signale, une fois, tant qu’elle est en attente.
-      const { data: conge } = await admin.from('conges').select('membre_id, statut').eq('id', id).maybeSingle();
+      const conge = lire(await admin.from('conges').select('membre_id, statut').eq('id', id).maybeSingle());
       if (!conge || conge.membre_id !== moi.id) return reponse({ erreur: 'Demande introuvable.' }, 403);
       if (conge.statut === 'en_attente') {
         const { data: pose, error } = await admin
@@ -127,8 +133,9 @@ Deno.serve(async (req: Request) => {
       }
     } else if (evenement === 'reponse') {
       // Seule la personne qui a répondu la signale, une fois, à la personne qui avait demandé.
-      const { data: conge } = await admin
-        .from('conges').select('membre_id, decide_par, statut').eq('id', id).maybeSingle();
+      const conge = lire(
+        await admin.from('conges').select('membre_id, decide_par, statut').eq('id', id).maybeSingle(),
+      );
       if (!conge || conge.decide_par !== moi.id) return reponse({ erreur: 'Réponse introuvable.' }, 403);
       if (conge.statut === 'accepte' || conge.statut === 'refuse') {
         const { data: pose, error } = await admin
@@ -139,7 +146,7 @@ Deno.serve(async (req: Request) => {
       }
     } else if (evenement === 'demande_conseil') {
       // Seule la personne qui a posé la question la signale, une fois, aux personnes désignées pour la recevoir (sauf elle).
-      const { data: demande } = await admin.from('demandes').select('membre_id').eq('id', id).maybeSingle();
+      const demande = lire(await admin.from('demandes').select('membre_id').eq('id', id).maybeSingle());
       if (!demande || demande.membre_id !== moi.id) return reponse({ erreur: 'Demande introuvable.' }, 403);
       const { data: pose, error } = await admin
         .from('demandes').update({ alerte_le: maintenant })
@@ -159,15 +166,18 @@ Deno.serve(async (req: Request) => {
       }
     } else if (evenement === 'reponse_conseil') {
       // Seule la personne qui a répondu la signale, une fois, à la personne qui avait posé la question.
-      const { data: reponseConseil } = await admin
-        .from('reponses_demandes').select('membre_id').eq('demande_id', id).maybeSingle();
-      if (!reponseConseil || reponseConseil.membre_id !== moi.id) return reponse({ erreur: 'Réponse introuvable.' }, 403);
+      const reponseConseil = lire(
+        await admin.from('reponses_demandes').select('membre_id').eq('demande_id', id).maybeSingle(),
+      );
+      if (!reponseConseil || reponseConseil.membre_id !== moi.id) {
+        return reponse({ erreur: 'Réponse introuvable.' }, 403);
+      }
       const { data: pose, error } = await admin
         .from('reponses_demandes').update({ alerte_le: maintenant })
         .eq('demande_id', id).is('alerte_le', null).select('demande_id');
       if (error) throw new Error(error.message);
       if (pose && pose.length > 0) {
-        const { data: demande } = await admin.from('demandes').select('membre_id').eq('id', id).maybeSingle();
+        const demande = lire(await admin.from('demandes').select('membre_id').eq('id', id).maybeSingle());
         if (demande) {
           const { data: auteur, error: erreurAuteur } = await admin
             .from('membres').select('id').eq('id', demande.membre_id).eq('actif', true).maybeSingle();
@@ -179,8 +189,7 @@ Deno.serve(async (req: Request) => {
       // Toute personne éditrice qui publie un article le signale, une fois, à tout le personnel sauf elle.
       // Même règle que la base : seuls les éditeurs et les administrateurs publient un article.
       if (!['editeur', 'admin'].includes(moi.role)) return reponse({ erreur: 'Réservé aux éditeurs.' }, 403);
-      const { data: article } = await admin
-        .from('actualites').select('publie').eq('id', id).maybeSingle();
+      const article = lire(await admin.from('actualites').select('publie').eq('id', id).maybeSingle());
       if (!article) return reponse({ erreur: 'Article introuvable.' }, 403);
       if (article.publie) {
         const { data: pose, error } = await admin
@@ -196,8 +205,9 @@ Deno.serve(async (req: Request) => {
       }
     } else if (evenement === 'fermeture') {
       // Fermeture annoncée : seule la personne qui l’a créée la signale, une fois, à tout le personnel sauf elle.
-      const { data: periode } = await admin
-        .from('periodes_fermees').select('cree_par, prevenir, rouverte_le').eq('id', id).maybeSingle();
+      const periode = lire(
+        await admin.from('periodes_fermees').select('cree_par, prevenir, rouverte_le').eq('id', id).maybeSingle(),
+      );
       if (!periode || periode.cree_par !== moi.id) return reponse({ erreur: 'Période introuvable.' }, 403);
       if (periode.prevenir && !periode.rouverte_le) {
         const { data: pose, error } = await admin
@@ -214,6 +224,7 @@ Deno.serve(async (req: Request) => {
     }
     return reponse({ envoyees });
   } catch (erreur) {
+    console.error('alertes :', erreur instanceof Error ? erreur.message : erreur);
     return reponse({ erreur: erreur instanceof Error ? erreur.message : 'Erreur inconnue.' }, 500);
   }
 });

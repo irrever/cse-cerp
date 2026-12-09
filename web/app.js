@@ -33,9 +33,9 @@ const ECHEC_CONNEXION = 'Nom, prénom ou code incorrect.';
 const REFUS_INSCRIPTION = 'Inscription impossible : vérifiez votre nom et votre prénom, ou demandez à un administrateur de vérifier la liste du personnel. Si vous avez déjà un compte, connectez-vous.';
 const MSG_STATUT = 'Choisissez votre statut dans la liste.';
 const MSG_DEJA_REPONDU = 'Cette demande a déjà reçu une réponse.';
-const MSG_PIECE_TROP_GROSSE = 'La pièce jointe dépasse 100 Mo. Prenez une photo plus petite ou un PDF plus léger.';
-const MSG_FICHIER_TROP_GROS = 'Le fichier dépasse 100 Mo. Prenez un fichier plus léger.';
-const PIECE_MAX = 100 * 1024 * 1024; // même limite que le bucket « pieces-jointes » de la base
+const MSG_PIECE_TROP_GROSSE = 'La pièce jointe dépasse 50 Mo. Prenez une photo plus petite ou un PDF plus léger.';
+const MSG_FICHIER_TROP_GROS = 'Le fichier dépasse 50 Mo. Prenez un fichier plus léger.';
+const PIECE_MAX = 50 * 1024 * 1024; // même limite que le bucket « pieces-jointes » de la base
 const PIECE_LARGEUR_MAX = 2000; // une photo est réduite à 2000 px avant envoi
 const app = document.getElementById('app');
 const etat = {
@@ -147,7 +147,7 @@ async function compresserImage(fichier, max = 1200) {
   }
 }
 
-// Pièce jointe d'une question : une photo (réduite, en JPEG) ou un PDF, 100 Mo au maximum.
+// Pièce jointe d'une question : une photo (réduite, en JPEG) ou un PDF, 50 Mo au maximum.
 // Renvoie null quand aucun fichier n'est choisi.
 async function preparerPiece(fichier) {
   if (!fichier || fichier.size === 0) return null;
@@ -178,7 +178,7 @@ function nomSur(nom) {
 }
 
 // Fichier joint à une publication. Un article accepte tous les formats : une photo est réduite en JPEG et s'affiche dans la carte ;
-// tout autre fichier est envoyé tel quel, 100 Mo au maximum, et se télécharge. Une offre n'accepte que la photo.
+// tout autre fichier est envoyé tel quel, 50 Mo au maximum, et se télécharge. Une offre n'accepte que la photo.
 async function preparerFichierPublication(fichier, table) {
   if (fichier.type.startsWith('image/')) {
     try {
@@ -2158,7 +2158,7 @@ function formActualite(a = {}) {
       <input name="date_evenement" type="datetime-local" value="${esc(versChampLocal(a.date_evenement))}">
     </label>
     <label>Lieu (facultatif) <input name="lieu" value="${esc(a.lieu ?? '')}"></label>
-    <label>Photo ou fichier (facultatif, 100 Mo au maximum) <input name="image" type="file"></label>
+    <label>Photo ou fichier (facultatif, 50 Mo au maximum) <input name="image" type="file"></label>
     ${a.media_path ? '<p class="meta">Un fichier est déjà joint. En choisir un autre le remplacera.</p>' : ''}
     <label class="case"><input type="checkbox" name="publie" ${a.publie ? 'checked' : ''}> Publier maintenant</label>
     <div class="actions">
@@ -2360,7 +2360,7 @@ function formQuestion() {
       <legend>Vos disponibilités pour un échange (facultatif)</legend>
       <div id="zone-dispo" class="dispo-zone">${dispoHtml()}</div>
     </fieldset>
-    <label>Photo ou PDF (facultatif, 100 Mo au maximum)
+    <label>Photo ou PDF (facultatif, 50 Mo au maximum)
       <input name="piece" type="file" accept="image/*,application/pdf">
     </label>
     <p class="meta">Par exemple une fiche de paie. Le fichier est visible seulement de vous et des personnes désignées pour recevoir les demandes.</p>

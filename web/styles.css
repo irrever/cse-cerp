@@ -359,13 +359,29 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .question-carte .reponse-formulaire fieldset.rendez-vous legend { padding: 0; margin: 0 0 4px; font-size: 15px; font-weight: 700; }
 .question-carte .choix-rdv {
   display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; border-top: 1px solid #d9dee6;
-  font-size: 17px; font-weight: 500;
+  font-size: 16px; font-weight: 500;
 }
-.question-carte .choix-rdv input[type="radio"] { width: 22px; height: 22px; flex-shrink: 0; margin: 0; padding: 0; }
+.question-carte .choix-rdv input[type="radio"] { width: 20px; height: 20px; flex-shrink: 0; margin: 0; padding: 0; }
+.question-carte .heure { white-space: nowrap; }
+/* Pastille « Nouvelle » : son espace vient de l’espace avant elle, donc elle reste alignée quand elle passe à la ligne */
+.question-carte .etiquette .nouveau { margin-left: 0; }
 .question-carte .modifier-rdv { padding: 8px 0 0; border-top: 1px solid #d9dee6; }
 .question-carte .modifier-rdv summary { min-height: 44px; font-size: 16px; font-weight: 600; }
-.question-carte .champs-rdv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 0 4px; }
-@media (max-width: 380px) { .question-carte .champs-rdv { grid-template-columns: 1fr; } }
+/* Jour et heure : deux colonnes égales, qui ne dépassent jamais la carte, même sur iPhone */
+.question-carte .champs-rdv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 8px 0 4px; }
+.question-carte .champ { display: grid; gap: 4px; min-width: 0; }
+.question-carte .champ-nom { font-size: 13px; font-weight: 600; color: var(--gris); }
+.question-carte .saisie { position: relative; display: block; min-width: 0; }
+.question-carte .saisie input {
+  display: block; width: 100%; min-width: 0; height: 42px; padding: 0 8px 0 34px;
+  -webkit-appearance: none; appearance: none;
+}
+/* L’icône du champ tient lieu de celle du navigateur, qui reste cliquable mais invisible */
+.question-carte .saisie input::-webkit-calendar-picker-indicator { opacity: 0; }
+.question-carte .saisie .icone {
+  position: absolute; left: 10px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%);
+  fill: none; stroke: var(--gris); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+}
 /* Pastille rouge, sur Actualités (nouvelles) et sur Questions (réponses) : au-dessus du libellé, pour ne pas recouvrir
    le libellé voisin sur une barre à six onglets. */
 #zone-onglets { display: contents; }

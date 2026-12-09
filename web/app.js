@@ -2361,7 +2361,7 @@ function carteRecue(q, url) {
     <article class="carte question-carte">
       <div class="question">
         <p class="etiquette"><strong>De : ${esc(q.auteur)}</strong> · ${esc(SUJETS[q.sujet] ?? q.sujet)} · ${esc(dateHeure(q.cree_le))}
-          ${q.traitee ? '<span class="pastille-ok">Traitée</span>' : '<span class="badge">Non traitée</span>'}${nouvelle ? '<span class="nouveau">Nouvelle</span>' : ''}</p>
+          ${q.traitee ? '<span class="pastille-ok">Traitée</span>' : '<span class="badge">Non traitée</span>'}${nouvelle ? ' <span class="nouveau">Nouvelle</span>' : ''}</p>
         <p class="texte">${paragraphe(q.question)}</p>
         ${blocPiece(q, url)}
         ${blocDisponibilites(q, ouverte)}
@@ -2374,6 +2374,15 @@ function carteRecue(q, url) {
     </article>`;
 }
 
+// Le jour, puis l’heure « à 9 h 00 » : l’heure ne se coupe jamais en deux lignes.
+const libelleCreneau = (ligne) => {
+  const m = /^(.*) (à \d{1,2} h \d{2})$/.exec(ligne);
+  return m ? `${esc(m[1])} <span class="heure">${esc(m[2])}</span>` : esc(ligne);
+};
+// Icônes des champs Jour et Heure : un calendrier, une horloge (traits, couleur donnée par le CSS).
+const ICONE_CALENDRIER = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const ICONE_HORLOGE = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+
 // Réponse écrite. Quand la personne a proposé des rendez-vous, le choix (confirmer l’un d’eux, ou en proposer un autre)
 // part dans le même envoi que le texte, le rendez-vous en premier.
 function formReponse(q) {
@@ -2384,13 +2393,19 @@ function formReponse(q) {
       ${creneaux.map((c) => `
       <label class="choix-rdv">
         <input type="radio" name="creneau" value="${esc(c)}">
-        <span>${esc(c)}</span>
+        <span>${libelleCreneau(c)}</span>
       </label>`).join('')}
       <details class="modifier-rdv">
         <summary>Aucun ne vous convient ? Proposez une autre date et heure</summary>
         <div class="champs-rdv">
-          <label>Jour <input type="date" name="jour" min="${aujourdhuiIso()}"></label>
-          <label>Heure <input type="time" name="heure"></label>
+          <label class="champ">
+            <span class="champ-nom">Jour</span>
+            <span class="saisie">${ICONE_CALENDRIER}<input type="date" name="jour" min="${aujourdhuiIso()}"></span>
+          </label>
+          <label class="champ">
+            <span class="champ-nom">Heure</span>
+            <span class="saisie">${ICONE_HORLOGE}<input type="time" name="heure"></span>
+          </label>
         </div>
       </details>
     </fieldset>` : '';

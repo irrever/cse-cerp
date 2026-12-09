@@ -34,6 +34,7 @@ const REFUS_INSCRIPTION = 'Inscription impossible : vérifiez votre nom et votre
 const MSG_STATUT = 'Choisissez votre statut dans la liste.';
 const MSG_DEJA_REPONDU = 'Cette demande a déjà reçu une réponse.';
 const MSG_PIECE_TROP_GROSSE = 'La pièce jointe dépasse 5 Mo. Prenez une photo plus petite ou un PDF plus léger.';
+const MSG_PDF_TROP_GROS = 'Le PDF dépasse 5 Mo. Prenez un fichier plus léger.';
 const PIECE_MAX = 5 * 1024 * 1024; // même limite que le bucket « pieces-jointes » de la base
 const PIECE_LARGEUR_MAX = 2000; // une photo est réduite à 2000 px avant envoi
 const app = document.getElementById('app');
@@ -158,6 +159,24 @@ async function preparerPiece(fichier) {
   }
   if (photo.size > PIECE_MAX) throw new Error(MSG_PIECE_TROP_GROSSE);
   return { fichier: photo, type: 'image/jpeg' };
+}
+
+// Fichier joint à une publication. Un article accepte une photo (réduite, en JPEG) ou un PDF de 5 Mo au maximum, envoyé tel quel.
+// Une offre n'accepte que la photo.
+async function preparerFichierPublication(fichier, table) {
+  const pdf = fichier.type === 'application/pdf' || /\.pdf$/i.test(fichier.name);
+  if (pdf && table === 'actualites') {
+    if (fichier.size > PIECE_MAX) throw new Error(MSG_PDF_TROP_GROS);
+    return new File([fichier], 'document.pdf', { type: 'application/pdf' });
+  }
+  if (!fichier.type.startsWith('image/')) {
+    throw new Error(table === 'actualites' ? 'Joignez une photo ou un fichier PDF.' : 'Joignez une photo.');
+  }
+  try {
+    return await compresserImage(fichier);
+  } catch (_) {
+    throw new Error('Cette photo ne peut pas être lue. Essayez une autre photo.');
+  }
 }
 
 // ---------- source 1 : démonstration (données fictives) ----------
@@ -329,6 +348,14 @@ function apiDemo() {
     lecteur.onerror = () => ko(lecteur.error);
     lecteur.readAsDataURL(fichier);
   });
+  // Donnée de la démonstration (fichier rangé en texte) : devient une adresse ouvrable dans le navigateur.
+  const adresseDonnees = (valeur) => {
+    if (!valeur) return '';
+    const [entete, donnees] = valeur.split(',');
+    const type = entete.slice(5, entete.indexOf(';'));
+    const octets = Uint8Array.from(atob(donnees), (c) => c.charCodeAt(0));
+    return URL.createObjectURL(new Blob([octets], { type }));
+  };
 
   // Réponse visible seulement par son auteur et par la personne qui a répondu (même règle que dans la base).
   const avecReponse = (d, q, m) => {
@@ -414,15 +441,10 @@ function apiDemo() {
       ecrireDemo(d);
     },
     async media(fichier) { return enFichier(fichier); },
-    async urlMedia(chemin) { return chemin || ''; },
+    // Un PDF de la démonstration s'ouvre comme une pièce jointe ; une photo reste l'adresse elle-même.
+    async urlMedia(chemin) { return chemin?.startsWith('data:application/pdf') ? adresseDonnees(chemin) : chemin || ''; },
     // Pièce de la démonstration : rangée avec la question, elle devient une adresse ouvrable dans le navigateur.
-    async urlPiece(valeur) {
-      if (!valeur) return '';
-      const [entete, donnees] = valeur.split(',');
-      const type = entete.slice(5, entete.indexOf(';'));
-      const octets = Uint8Array.from(atob(donnees), (c) => c.charCodeAt(0));
-      return URL.createObjectURL(new Blob([octets], { type }));
-    },
+    async urlPiece(valeur) { return adresseDonnees(valeur); },
 
     async membres() {
       const d = lireDemo();
@@ -880,8 +902,9 @@ function apiSupabase(sb) {
       if (error) throw error;
     },
     async media(fichier, dossier) {
-      const chemin = `${dossier}/${new Date().getFullYear()}/${aleatoire(20).toLowerCase()}.jpg`;
-      const { error } = await sb.storage.from('medias').upload(chemin, fichier, { contentType: 'image/jpeg' });
+      const pdf = fichier.type === 'application/pdf';
+      const chemin = `${dossier}/${new Date().getFullYear()}/${aleatoire(20).toLowerCase()}.${pdf ? 'pdf' : 'jpg'}`;
+      const { error } = await sb.storage.from('medias').upload(chemin, fichier, { contentType: pdf ? 'application/pdf' : 'image/jpeg' });
       if (error) throw error;
       return chemin;
     },
@@ -2016,14 +2039,25 @@ function vueInfo() {
   return blocInfosDuJour();
 }
 
+// Fichier d'un article : un PDF (chemin en .pdf, ou donnée PDF de la démonstration) ou une photo.
+const estPdf = (chemin) => /\.pdf$/i.test(chemin) || chemin.startsWith('data:application/pdf');
+
+// Photo d'un article : elle s'affiche en haut de la carte. Sans adresse encore obtenue, l'image garde sa place :
+// reessayerPhotos la demande à nouveau.
+const imageActu = (a, url) => `<img class="carte-photo" data-chemin="${esc(a.media_path)}"${url ? ` src="${esc(url)}"` : ''} alt="">`;
+
+// PDF d'un article : un bouton en bas de la carte, qui l'ouvre dans un nouvel onglet.
+const lienPdfActu = (a, url) => `<p><a class="btn petit secondaire" data-chemin="${esc(a.media_path)}"${url ? ` href="${esc(url)}"` : ''} target="_blank" rel="noopener noreferrer">Ouvrir le PDF joint</a></p>`;
+
 async function listeActus(items) {
   const images = await Promise.all(items.map((a) => etat.api.urlMedia(a.media_path)));
   return items.map((a, i) => `
     <article class="carte">
-      ${a.media_path ? `<img class="carte-photo" data-chemin="${esc(a.media_path)}"${images[i] ? ` src="${esc(images[i])}"` : ''} alt="">` : ''}
+      ${a.media_path && !estPdf(a.media_path) ? imageActu(a, images[i]) : ''}
       <div class="meta">${a.date_evenement ? `Le ${esc(dateHeure(a.date_evenement))}` : ''}${a.lieu ? ` · ${esc(a.lieu)}` : ''}${a.publie ? '' : ' <span class="badge">Brouillon</span>'}</div>
       <h2>${esc(a.titre)}</h2>
       ${a.texte ? `<p>${paragraphe(a.texte)}</p>` : ''}
+      ${a.media_path && estPdf(a.media_path) ? lienPdfActu(a, images[i]) : ''}
     </article>`).join('');
 }
 
@@ -2099,8 +2133,8 @@ function formActualite(a = {}) {
       <input name="date_evenement" type="datetime-local" value="${esc(versChampLocal(a.date_evenement))}">
     </label>
     <label>Lieu (facultatif) <input name="lieu" value="${esc(a.lieu ?? '')}"></label>
-    <label>Image (facultatif) <input name="image" type="file"></label>
-    ${a.media_path ? '<p class="meta">Une image est déjà jointe. En choisir une autre la remplacera.</p>' : ''}
+    <label>Photo ou PDF (facultatif, 5 Mo au maximum) <input name="image" type="file" accept="image/*,application/pdf"></label>
+    ${a.media_path ? '<p class="meta">Un fichier est déjà joint. En choisir un autre le remplacera.</p>' : ''}
     <label class="case"><input type="checkbox" name="publie" ${a.publie ? 'checked' : ''}> Publier maintenant</label>
     <div class="actions">
       <button class="btn" type="submit">Enregistrer</button>
@@ -2585,7 +2619,7 @@ async function enregistrerContenu(fd, table) {
 
   const image = fd.get('image');
   if (image && image.size > 0) {
-    objet.media_path = await etat.api.media(await compresserImage(image), table);
+    objet.media_path = await etat.api.media(await preparerFichierPublication(image, table), table);
   }
 
   const idLigne = await etat.api.enregistrer(table, objet);

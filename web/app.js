@@ -870,8 +870,12 @@ function apiSupabase(sb) {
     return data === true;
   };
   // Une question avec sa réponse embarquée ; la base ne renvoie la réponse qu'à son auteur et à la personne qui a répondu.
+  // Une question n'a qu'une réponse, et la base peut la renvoyer en objet plutôt qu'en liste : on accepte les deux formes.
   const COLONNES_DEMANDE = '*, reponses_demandes(repondant, texte, cree_le)';
-  const normaliser = ({ reponses_demandes: reponses, ...demande }) => ({ ...demande, reponse: reponses?.[0] ?? null });
+  const normaliser = ({ reponses_demandes: reponses, ...demande }) => ({
+    ...demande,
+    reponse: (Array.isArray(reponses) ? reponses[0] : reponses) ?? null,
+  });
 
   return {
     mode: 'supabase',

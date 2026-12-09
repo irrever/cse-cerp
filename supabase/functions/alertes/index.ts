@@ -13,11 +13,14 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const reponse = (corps: unknown, statut = 200) =>
-  new Response(JSON.stringify(corps), {
+const reponse = (corps: unknown, statut = 200) => {
+  // Diagnostic temporaire : chaque refus est écrit dans les journaux de la fonction, avec son motif.
+  if (statut >= 400) console.log(`alertes ${statut} ${JSON.stringify(corps)}`);
+  return new Response(JSON.stringify(corps), {
     status: statut,
     headers: { ...CORS, 'Content-Type': 'application/json' },
   });
+};
 
 const EVENEMENTS = ['demande', 'reponse', 'fermeture', 'demande_conseil', 'reponse_conseil', 'article'];
 const TEXTES: Record<string, string> = {
@@ -74,6 +77,8 @@ Deno.serve(async (req: Request) => {
   const id = String(corps.id ?? '');
   if (!EVENEMENTS.includes(evenement)) return reponse({ erreur: 'Alerte inconnue.' }, 400);
   if (!UUID.test(id)) return reponse({ erreur: 'Identifiant incorrect.' }, 400);
+  // Diagnostic temporaire : chaque appel valide est noté, avec le type d'alerte et le rôle de l'appelant.
+  console.log(`alertes appel ${evenement} (rôle ${moi.role})`);
 
   // Envoie le même texte à tous les téléphones de ces personnes. Un abonnement expiré (404 ou 410) est retiré.
   const envoyerA = async (membres: string[], texte: string, lien = LIEN_CONGES): Promise<number> => {

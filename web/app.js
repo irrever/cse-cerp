@@ -34,7 +34,7 @@ const REFUS_INSCRIPTION = 'Inscription impossible : vérifiez votre nom et votre
 const MSG_STATUT = 'Choisissez votre statut dans la liste.';
 const MSG_DEJA_REPONDU = 'Cette demande a déjà reçu une réponse.';
 const MSG_PIECE_TROP_GROSSE = 'La pièce jointe dépasse 5 Mo. Prenez une photo plus petite ou un PDF plus léger.';
-const MSG_PDF_TROP_GROS = 'Le PDF dépasse 5 Mo. Prenez un fichier plus léger.';
+const MSG_FICHIER_TROP_GROS = 'Le fichier dépasse 5 Mo. Prenez un fichier plus léger.';
 const PIECE_MAX = 5 * 1024 * 1024; // même limite que le bucket « pieces-jointes » de la base
 const PIECE_LARGEUR_MAX = 2000; // une photo est réduite à 2000 px avant envoi
 const app = document.getElementById('app');
@@ -129,12 +129,18 @@ async function compresserImage(fichier, max = 1200) {
       i.onerror = () => ko(new Error('Image illisible.'));
       i.src = url;
     });
+    if (!img.naturalWidth) throw new Error('Image illisible.');
     const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const canevas = document.createElement('canvas');
     canevas.width = Math.round(img.naturalWidth * k);
     canevas.height = Math.round(img.naturalHeight * k);
-    canevas.getContext('2d').drawImage(img, 0, 0, canevas.width, canevas.height);
+    const contexte = canevas.getContext('2d');
+    // Fond blanc : une image transparente (PNG) reste lisible en JPEG, au lieu de devenir noire.
+    contexte.fillStyle = '#fff';
+    contexte.fillRect(0, 0, canevas.width, canevas.height);
+    contexte.drawImage(img, 0, 0, canevas.width, canevas.height);
     const blob = await new Promise((ok) => canevas.toBlob(ok, 'image/jpeg', 0.8));
+    if (!blob) throw new Error('Image illisible.');
     return new File([blob], 'image.jpg', { type: 'image/jpeg' });
   } finally {
     URL.revokeObjectURL(url);
@@ -161,22 +167,31 @@ async function preparerPiece(fichier) {
   return { fichier: photo, type: 'image/jpeg' };
 }
 
-// Fichier joint à une publication. Un article accepte une photo (réduite, en JPEG) ou un PDF de 5 Mo au maximum, envoyé tel quel.
-// Une offre n'accepte que la photo.
+// Nom de fichier sûr pour le stockage : lettres, chiffres, tirets et tirets bas, sans accent ni espace. L'extension est gardée.
+function nomSur(nom) {
+  const sansAccent = String(nom || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const point = sansAccent.lastIndexOf('.');
+  const base = (point > 0 ? sansAccent.slice(0, point) : sansAccent)
+    .replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'fichier';
+  const extension = point > 0 ? sansAccent.slice(point + 1).replace(/[^A-Za-z0-9]/g, '').toLowerCase().slice(0, 10) : '';
+  return extension ? `${base}.${extension}` : base;
+}
+
+// Fichier joint à une publication. Un article accepte tous les formats : une photo est réduite en JPEG et s'affiche dans la carte ;
+// tout autre fichier est envoyé tel quel, 5 Mo au maximum, et se télécharge. Une offre n'accepte que la photo.
 async function preparerFichierPublication(fichier, table) {
-  const pdf = fichier.type === 'application/pdf' || /\.pdf$/i.test(fichier.name);
-  if (pdf && table === 'actualites') {
-    if (fichier.size > PIECE_MAX) throw new Error(MSG_PDF_TROP_GROS);
-    return new File([fichier], 'document.pdf', { type: 'application/pdf' });
+  if (fichier.type.startsWith('image/')) {
+    try {
+      return { fichier: await compresserImage(fichier), photo: true };
+    } catch (_) {
+      if (table !== 'actualites') throw new Error('Cette photo ne peut pas être lue. Essayez une autre photo.');
+      // Un format que le navigateur ne sait pas lire (HEIC, par exemple) est envoyé tel quel, comme un autre fichier.
+    }
+  } else if (table !== 'actualites') {
+    throw new Error('Joignez une photo.');
   }
-  if (!fichier.type.startsWith('image/')) {
-    throw new Error(table === 'actualites' ? 'Joignez une photo ou un fichier PDF.' : 'Joignez une photo.');
-  }
-  try {
-    return await compresserImage(fichier);
-  } catch (_) {
-    throw new Error('Cette photo ne peut pas être lue. Essayez une autre photo.');
-  }
+  if (fichier.size > PIECE_MAX) throw new Error(MSG_FICHIER_TROP_GROS);
+  return { fichier, photo: false };
 }
 
 // ---------- source 1 : démonstration (données fictives) ----------
@@ -441,8 +456,8 @@ function apiDemo() {
       ecrireDemo(d);
     },
     async media(fichier) { return enFichier(fichier); },
-    // Un PDF de la démonstration s'ouvre comme une pièce jointe ; une photo reste l'adresse elle-même.
-    async urlMedia(chemin) { return chemin?.startsWith('data:application/pdf') ? adresseDonnees(chemin) : chemin || ''; },
+    // Un fichier de la démonstration (donnée) devient une adresse ouvrable ; une photo reste l'adresse elle-même.
+    async urlMedia(chemin) { return chemin?.startsWith('data:') && !estPhoto(chemin) ? adresseDonnees(chemin) : chemin || ''; },
     // Pièce de la démonstration : rangée avec la question, elle devient une adresse ouvrable dans le navigateur.
     async urlPiece(valeur) { return adresseDonnees(valeur); },
 
@@ -901,10 +916,15 @@ function apiSupabase(sb) {
       const { error } = await sb.from(table).delete().eq('id', id);
       if (error) throw error;
     },
-    async media(fichier, dossier) {
-      const pdf = fichier.type === 'application/pdf';
-      const chemin = `${dossier}/${new Date().getFullYear()}/${aleatoire(20).toLowerCase()}.${pdf ? 'pdf' : 'jpg'}`;
-      const { error } = await sb.storage.from('medias').upload(chemin, fichier, { contentType: pdf ? 'application/pdf' : 'image/jpeg' });
+    async media(fichier, dossier, photo = false) {
+      // Une photo garde un nom aléatoire. Un autre fichier garde son nom (sans accent ni espace), dans son propre dossier.
+      const annee = new Date().getFullYear();
+      const jeton = aleatoire(20).toLowerCase();
+      const chemin = photo ? `${dossier}/${annee}/${jeton}.jpg` : `${dossier}/${annee}/${jeton}/${nomSur(fichier.name)}`;
+      // Hors photo et PDF, le type est générique : le navigateur télécharge le fichier au lieu de l'afficher dans la page.
+      const pdf = fichier.type === 'application/pdf' || /\.pdf$/i.test(fichier.name);
+      const type = photo ? 'image/jpeg' : pdf ? 'application/pdf' : 'application/octet-stream';
+      const { error } = await sb.storage.from('medias').upload(chemin, fichier, { contentType: type });
       if (error) throw error;
       return chemin;
     },
@@ -2039,25 +2059,30 @@ function vueInfo() {
   return blocInfosDuJour();
 }
 
-// Fichier d'un article : un PDF (chemin en .pdf, ou donnée PDF de la démonstration) ou une photo.
-const estPdf = (chemin) => /\.pdf$/i.test(chemin) || chemin.startsWith('data:application/pdf');
+// Photo d'un article : un JPEG réduit (nom aléatoire en .jpg), ou une photo de la démonstration. Tout autre fichier est un lien.
+const estPhoto = (chemin) => /\/\d{4}\/[a-z0-9]{20}\.jpg$/.test(chemin) || /^data:image\/(jpeg|svg\+xml)/.test(chemin);
 
 // Photo d'un article : elle s'affiche en haut de la carte. Sans adresse encore obtenue, l'image garde sa place :
 // reessayerPhotos la demande à nouveau.
 const imageActu = (a, url) => `<img class="carte-photo" data-chemin="${esc(a.media_path)}"${url ? ` src="${esc(url)}"` : ''} alt="">`;
 
-// PDF d'un article : un bouton en bas de la carte, qui l'ouvre dans un nouvel onglet.
-const lienPdfActu = (a, url) => `<p><a class="btn petit secondaire" data-chemin="${esc(a.media_path)}"${url ? ` href="${esc(url)}"` : ''} target="_blank" rel="noopener noreferrer">Ouvrir le PDF joint</a></p>`;
+// Autre fichier d'un article : un bouton en bas de la carte. Il ouvre un PDF dans un nouvel onglet, ou télécharge les autres formats.
+const lienFichierActu = (a, url) => {
+  const nom = a.media_path.startsWith('data:') ? '' : a.media_path.split('/').pop();
+  const pdf = /\.pdf$/i.test(nom) || a.media_path.startsWith('data:application/pdf');
+  const libelle = `${pdf ? 'Ouvrir le PDF' : 'Télécharger le fichier'}${nom ? ` : ${esc(nom)}` : ' joint'}`;
+  return `<p><a class="btn petit secondaire" data-chemin="${esc(a.media_path)}"${url ? ` href="${esc(url)}"` : ''} target="_blank" rel="noopener noreferrer">${libelle}</a></p>`;
+};
 
 async function listeActus(items) {
   const images = await Promise.all(items.map((a) => etat.api.urlMedia(a.media_path)));
   return items.map((a, i) => `
     <article class="carte">
-      ${a.media_path && !estPdf(a.media_path) ? imageActu(a, images[i]) : ''}
+      ${a.media_path && estPhoto(a.media_path) ? imageActu(a, images[i]) : ''}
       <div class="meta">${a.date_evenement ? `Le ${esc(dateHeure(a.date_evenement))}` : ''}${a.lieu ? ` · ${esc(a.lieu)}` : ''}${a.publie ? '' : ' <span class="badge">Brouillon</span>'}</div>
       <h2>${esc(a.titre)}</h2>
       ${a.texte ? `<p>${paragraphe(a.texte)}</p>` : ''}
-      ${a.media_path && estPdf(a.media_path) ? lienPdfActu(a, images[i]) : ''}
+      ${a.media_path && !estPhoto(a.media_path) ? lienFichierActu(a, images[i]) : ''}
     </article>`).join('');
 }
 
@@ -2133,7 +2158,7 @@ function formActualite(a = {}) {
       <input name="date_evenement" type="datetime-local" value="${esc(versChampLocal(a.date_evenement))}">
     </label>
     <label>Lieu (facultatif) <input name="lieu" value="${esc(a.lieu ?? '')}"></label>
-    <label>Photo ou PDF (facultatif, 5 Mo au maximum) <input name="image" type="file" accept="image/*,application/pdf"></label>
+    <label>Photo ou fichier (facultatif, 5 Mo au maximum) <input name="image" type="file"></label>
     ${a.media_path ? '<p class="meta">Un fichier est déjà joint. En choisir un autre le remplacera.</p>' : ''}
     <label class="case"><input type="checkbox" name="publie" ${a.publie ? 'checked' : ''}> Publier maintenant</label>
     <div class="actions">
@@ -2619,7 +2644,8 @@ async function enregistrerContenu(fd, table) {
 
   const image = fd.get('image');
   if (image && image.size > 0) {
-    objet.media_path = await etat.api.media(await preparerFichierPublication(image, table), table);
+    const { fichier, photo } = await preparerFichierPublication(image, table);
+    objet.media_path = await etat.api.media(fichier, table, photo);
   }
 
   const idLigne = await etat.api.enregistrer(table, objet);

@@ -1106,7 +1106,7 @@ async function rendre() {
         <div class="entete-gauche"><div id="zone-enveloppes">${enveloppes(avis)}</div>${outilGauche()}</div>
         <div class="entete-droite"><button class="btn petit secondaire" data-action="deconnexion">Quitter</button>${outilDroite()}</div>
       </div>
-      <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="236" height="192">
+      <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="576" height="288">
       <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
       <small>${esc(etat.membre.prenom)} ${esc(etat.membre.nom)} · ${esc(ROLES[etat.membre.role] ?? '')}</small>
     </header>
@@ -1456,7 +1456,7 @@ async function afficherOnglet() {
 function enteteEcran(sousTitre = '') {
   return `
   <header class="entete entete-ecran">
-    <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="236" height="192">
+    <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="576" height="288">
     <h1>${esc(CONFIG.nomAppli).replace(/CSE$/, '<span class="cse">CSE</span>')}</h1>
     ${sousTitre ? `<small>${esc(sousTitre)}</small>` : ''}
   </header>`;

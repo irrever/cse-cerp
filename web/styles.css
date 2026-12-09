@@ -461,8 +461,8 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .charte a { color: var(--bleu); font-weight: 600; }
 .charte-brouillon { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--ambre); color: #7a4d00; }
 
-/* Onglet Info / météo : à la une, météo de la région, horoscope */
-.actus-du-jour h2, .meteo h2, .horoscope h2 { margin: 2px 0 6px; font-size: 19px; line-height: 1.25; }
+/* Onglet Info / météo : météo de la région, actualités locales, à la une, horoscope */
+.actus-du-jour h2, .meteo h2, .horoscope h2, .actus-locales h2 { margin: 2px 0 6px; font-size: 19px; line-height: 1.25; }
 .actus-liste, .meteo-liste { list-style: none; margin: 0; padding: 0; }
 .actus-ligne { display: block; padding: 10px 0; border-top: 1px solid #e5e8ee; color: inherit; text-decoration: none; }
 .actus-liste li:first-child .actus-ligne { border-top: 0; }

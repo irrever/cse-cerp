@@ -1715,15 +1715,20 @@ function cielDuZodiaque(signes) {
   </svg>`;
 }
 
-// Onglet « Info / météo » : météo de la région, à la une (titres d'un flux d'information), horoscope (liens vers le site).
+// Onglet « Info / météo » : météo de la région, actualités locales (lien vers un site), à la une (titres d'un flux d'information), horoscope (liens vers le site).
 function blocInfosDuJour() {
-  const { horoscope, actualites } = CONFIG;
+  const { horoscope, actualites, actualitesLocales } = CONFIG;
   return `
   <section class="carte meteo" aria-labelledby="titre-meteo">
     <div class="meteo-entete"><h2 id="titre-meteo">Météo de la région</h2><span class="meta" id="meteo-maj"></span></div>
     <p class="meta legende">Barre : températures mini et maxi du jour. Point : température actuelle.</p>
     <div id="meteo-villes"><p class="muet">Chargement de la météo…</p></div>
     <p class="meta">Données : <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Un clic sur une ville ouvre sa page Météo-France.</p>
+  </section>
+  <section class="carte actus-locales" aria-labelledby="titre-actus-locales">
+    <h2 id="titre-actus-locales">Actualités locales</h2>
+    <p class="meta">${esc(actualitesLocales.libelle)}, un site extérieur qui s’ouvre dans un nouvel onglet.</p>
+    <a class="btn" href="${esc(actualitesLocales.lien)}" target="_blank" rel="noopener noreferrer">Ouvrir ${esc(actualitesLocales.libelle)}</a>
   </section>
   <section class="carte actus-du-jour" aria-labelledby="titre-actus-du-jour">
     <h2 id="titre-actus-du-jour">À la une</h2>

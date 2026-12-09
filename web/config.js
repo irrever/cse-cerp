@@ -9,13 +9,19 @@ export const CONFIG = {
   // Clé publique des alertes sur le téléphone (VAPID). Vide : les alertes sont désactivées, le reste marche.
   // Elle est créée une fois par scripts/generer-cles-push.mjs, qui affiche la valeur à coller ici (sans la clé privée).
   vapidPublicKey: 'BDbFNNECDQ_OYT2JuB0WWyr3ZY9-OR0sOtypYIxzi_yJ-7Ir4sSt0IQebiARw2Oqg_4w6KR8-bdp8sfMR5rCFow',
-  // Onglet « Info / météo », dans cet ordre : météo, à la une, horoscope.
+  // Onglet « Info / météo », dans cet ordre : météo, actualités locales, à la une, horoscope.
   // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.
   actualites: {
     libelle: 'franceinfo',
     lien: 'https://www.franceinfo.fr/',
     flux: 'https://www.franceinfo.fr/titres.rss',
     nombre: 3,
+  },
+  // Actualités locales : un lien vers Dijon Actualités, affiché juste après la météo dans l'onglet Info / météo.
+  // Un site extérieur : il s'ouvre dans un nouvel onglet.
+  actualitesLocales: {
+    libelle: 'Dijon Actualités',
+    lien: 'https://dijon-actualites.fr/',
   },
   // Force Ouvrière, en bas de l'onglet Actualités, après les actualités du CSE : trois articles (titre, lien, date, photo), dont le plus récent en tête et deux autres qui tournent, sont
   // relevés dans le fichier `donnees` par scripts/actualiser-force-ouvriere.py. Accord de Force Ouvrière pour utiliser

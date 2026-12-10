@@ -595,6 +595,10 @@ details[open] > summary::after { transform: rotate(-135deg); }
 #app:has(#contenu[data-onglet="offres"]) #zone-enveloppes { min-height: 36px; }
 #app:has(#contenu[data-onglet="offres"]) .enveloppe { width: 36px; height: 36px; }
 
+/* Demandes reçues : l'en-tête ne reste pas collé en haut de l'écran sur cet onglet. Collé, il passait sur le nom du
+   demandeur en faisant défiler et le coupait en deux. Ici, il défile avec la liste et revient en remontant. */
+#app:has(#contenu[data-onglet="reception"]) .entete { position: static; }
+
 /* Avantage CSE, sans offre publiée : la page reste figée sous le doigt (ni rebond, ni glissement de l’ensemble, ni actualisation) ;
    seule la boutique défile. Les autres onglets ne sont pas touchés. */
 @media screen {

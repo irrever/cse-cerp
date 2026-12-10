@@ -1253,11 +1253,14 @@ function majVolet(avis) {
   if (!avis) return; // hors connexion : on ne change rien
   const infos = infosNonLues(avis);
   // Une information est nouvelle quand son nombre a augmenté depuis le relevé précédent.
-  const arrivee = infos.some((info) => info.nombre > (volet.vus[info.cle] ?? 0));
+  const nouvelles = infos.filter((info) => info.nombre > (volet.vus[info.cle] ?? 0));
   volet.vus = Object.fromEntries(infos.map((info) => [info.cle, info.nombre]));
-  if (!infos.length) { fermerVolet(); return; }
-  volet.infos = infos;
-  if (arrivee) {
+  // Sur l'écran « Demandes reçues », la liste se met à jour toute seule : le volet n'y annonce rien, et il ne doit pas
+  // recouvrir le haut de la liste, où se trouve le nom du demandeur.
+  const montrees = infos.filter((info) => !(info.onglet === 'reception' && etat.onglet === 'reception'));
+  if (!montrees.length) { fermerVolet(); return; }
+  volet.infos = montrees;
+  if (nouvelles.some((info) => montrees.includes(info))) {
     volet.ouvert = true;
     clearTimeout(volet.minuterie);
     volet.minuterie = setTimeout(fermerVolet, DUREE_VOLET);

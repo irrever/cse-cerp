@@ -1,6 +1,6 @@
 // Espace CSE : alertes sur le téléphone (Web Push) : congés, Conseil CSE et articles d’Info CSE.
 // L’application les appelle après une demande de congé, une réponse, la fermeture d’une période annoncée au personnel,
-// une question ou une réponse au Conseil CSE, ou la publication d’un article.
+// une question ou une réponse au Conseil CSE, la publication d’un article, ou une réunion organisée par le directeur.
 // Le texte des alertes est générique : aucun nom ni aucune date ne sort vers les services de notification.
 // Chaque alerte ne part qu’une fois : le drapeau (alerte_…_le) est posé avant l’envoi, en une seule écriture.
 // Les clés VAPID privées et la clé « service_role » ne sont lues que côté serveur.
@@ -26,8 +26,9 @@ const lire = (resultat: { data: any; error: { message: string } | null }): any =
   return resultat.data;
 };
 
-const EVENEMENTS = ['demande', 'reponse', 'fermeture', 'demande_conseil', 'reponse_conseil', 'article'];
+const EVENEMENTS = ['demande', 'reponse', 'fermeture', 'demande_conseil', 'reponse_conseil', 'article', 'reunion'];
 const TEXTES: Record<string, string> = {
+  reunion: 'Une réunion vous concerne. Ouvrez l’appli pour voir la date et répondre.',
   demande: 'Une demande de congé est à valider.',
   reponse: 'Une de vos demandes de congé a reçu une réponse.',
   fermeture: 'Des dates sont fermées aux congés. Ouvrez l’appli pour voir lesquelles.',
@@ -35,8 +36,9 @@ const TEXTES: Record<string, string> = {
   reponse_conseil: 'Une réponse est arrivée à votre demande dans Conseil CSE. Ouvrez l’appli pour la lire.',
   article: 'Un nouvel article est publié dans Info CSE. Ouvrez l’appli pour le lire.',
 };
-// Où mène le clic sur l’alerte : les congés ouvrent l’onglet Congés, les autres l’appli.
+// Où mène le clic sur l’alerte : les congés ouvrent l’onglet Congés, les réunions l’onglet Réunions, les autres l’appli.
 const LIEN_CONGES = './#conges';
+const LIEN_REUNIONS = './#reunions';
 const LIEN_APPLI = './';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -201,6 +203,31 @@ Deno.serve(async (req: Request) => {
             .from('membres').select('id').eq('actif', true).neq('id', moi.id);
           if (erreurPersonnel) throw new Error(erreurPersonnel.message);
           envoyees = await envoyerA((personnel ?? []).map((m) => m.id), TEXTES.article, LIEN_APPLI);
+        }
+      }
+    } else if (evenement === 'reunion') {
+      // Seule la personne au statut Directeur qui a organisé la réunion la signale, une fois, aux personnes convoquées (sauf elle).
+      // Même règle que la base (migration 0018) : seul le statut Directeur organise une réunion.
+      if (moi.statut_personnel !== 'directeur') {
+        return reponse({ erreur: 'Réservé aux personnes au statut Directeur.' }, 403);
+      }
+      const reunion = lire(await admin.from('reunions').select('organisateur_id').eq('id', id).maybeSingle());
+      if (!reunion || reunion.organisateur_id !== moi.id) return reponse({ erreur: 'Réunion introuvable.' }, 403);
+      const { data: pose, error } = await admin
+        .from('reunions').update({ alerte_le: maintenant })
+        .eq('id', id).is('alerte_le', null).select('id');
+      if (error) throw new Error(error.message);
+      if (pose && pose.length > 0) {
+        const { data: convoques, error: erreurConvoques } = await admin
+          .from('reunion_participants').select('membre_id')
+          .eq('reunion_id', id).neq('membre_id', moi.id);
+        if (erreurConvoques) throw new Error(erreurConvoques.message);
+        const idsConvoques = (convoques ?? []).map((c) => c.membre_id);
+        if (idsConvoques.length > 0) {
+          const { data: actives, error: erreurActives } = await admin
+            .from('membres').select('id').in('id', idsConvoques).eq('actif', true);
+          if (erreurActives) throw new Error(erreurActives.message);
+          envoyees = await envoyerA((actives ?? []).map((m) => m.id), TEXTES.reunion, LIEN_REUNIONS);
         }
       }
     } else if (evenement === 'fermeture') {

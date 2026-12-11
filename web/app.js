@@ -2,13 +2,14 @@ import { CONFIG } from './config.js';
 import { qrcode } from './vendor/qrcode-generator.js';
 import { proposerInstallation } from './installation.js';
 import * as Conges from './conges.js';
+import * as Reunions from './reunions.js';
 
 // Espace CSE : application côté navigateur.
 // Deux sources de données, au même format : la démonstration (fictive, dans le navigateur)
 // et Supabase (réel). Le reste de l'application ne change pas.
 
 const ROLES = { salarie: 'Salarié', editeur: 'Élu éditeur', admin: 'Administrateur' };
-// Statut du personnel : la fonction exercée dans l’entreprise. La personne le choisit à la création de son compte,
+// Statut du personnel : la fonction exercée dans l’entreprise. La personne le choisit à la création de son compte (sauf « Directeur », attribué par un administrateur),
 // un administrateur peut le modifier dans « Salariés ». Même liste que supabase/functions/_shared/statuts.ts.
 const STATUTS = {
   chauffeur_livreur: 'Chauffeur-livreur',
@@ -24,9 +25,11 @@ const STATUTS = {
   standardiste: 'Standardiste',
 };
 const estStatut = (v) => Object.prototype.hasOwnProperty.call(STATUTS, v);
+// Statuts attribués par un administrateur seulement, car ils donnent des droits : l’inscription ne les propose pas.
+const STATUTS_ATTRIBUES_PAR_ADMIN = ['directeur'];
 // Options du menu « Statut ». « premiere » ajoute une ligne vide en tête (« Non renseigné » dans la liste).
-const optionsStatuts = (valeur = '', premiere = null) => (premiere === null ? '' : `<option value="" ${valeur ? '' : 'selected'}>${esc(premiere)}</option>`)
-  + Object.entries(STATUTS).map(([v, l]) => `<option value="${v}" ${valeur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+const optionsStatuts = (valeur = '', premiere = null, exclus = []) => (premiere === null ? '' : `<option value="" ${valeur ? '' : 'selected'}>${esc(premiere)}</option>`)
+  + Object.entries(STATUTS).filter(([v]) => !exclus.includes(v)).map(([v, l]) => `<option value="${v}" ${valeur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
 const SUJETS = { droit_travail: 'Droit du travail', fiche_paie: 'Fiche de paie', autre: 'Autre sujet' };
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ECHEC_CONNEXION = 'Nom, prénom ou code incorrect.';
@@ -239,6 +242,7 @@ function semerDemo() {
       membre('demo-lea', 'Dupont', 'Léa', 'salarie', false),
     ],
     destinataires: ['demo-admin'],
+    reunions: [],
     reponses: [],
     vues: {},
     demandes: [
@@ -347,6 +351,12 @@ function apiDemo() {
     if (m.role !== 'admin') throw new Error('Réservé aux administrateurs.');
     return m;
   };
+  // Statut Directeur (réunions) : même règle que dans la base, migration 0018.
+  const exigerDirecteur = (d) => {
+    const m = exiger(d);
+    if (m.statut_personnel !== 'directeur') throw new Error('Réservé aux personnes au statut Directeur.');
+    return m;
+  };
   // Désignation pour recevoir les demandes : même règle que dans la base (table destinataires_demandes).
   const designe = (d) => {
     const m = moi(d);
@@ -412,12 +422,13 @@ function apiDemo() {
     },
     async inscrire(nom, prenom, code, statut) {
       const d = lireDemo();
-      if (!estStatut(statut)) throw new Error(MSG_STATUT);
+      if (!estStatut(statut) || STATUTS_ATTRIBUES_PAR_ADMIN.includes(statut)) throw new Error(MSG_STATUT);
       const identifiant = identifiantDe(nom, prenom);
       const m = identifiant && d.membres.find((x) => x.identifiant === identifiant);
       if (!m || m.inscrit || !m.actif) throw new Error(REFUS_INSCRIPTION);
       m.code = nettoyer(code);
-      m.statut_personnel = statut;
+      // Un statut attribué par un administrateur (Directeur) reste tel quel, comme dans la base.
+      m.statut_personnel = STATUTS_ATTRIBUES_PAR_ADMIN.includes(m.statut_personnel) ? m.statut_personnel : statut;
       m.inscrit = true;
       d.session = m.id;
       ecrireDemo(d);
@@ -594,7 +605,95 @@ function apiDemo() {
         responsableConges: responsable(m),
         congesAValider: responsable(m) ? (d.conges ?? []).filter((c) => c.statut === 'en_attente' && c.membre_id !== m.id).length : 0,
         congesReponses: (d.conges ?? []).filter((c) => c.membre_id === m.id && ['accepte', 'refuse'].includes(c.statut) && !c.vue_par_demandeur).length,
+        reunionsDirecteur: m.statut_personnel === 'directeur',
+        reunionsAVenir: (d.reunions ?? []).filter((r) => r.debut > new Date().toISOString() && (r.organisateur_id === m.id || r.participants.includes(m.id))).length,
+        reunionsNonLues: (d.reunions ?? []).filter((r) => r.debut > new Date().toISOString() && r.participants.includes(m.id) && !r.suivi?.[m.id]?.lu_le).length,
       };
+    },
+    // ---------- réunions (démonstration) : mêmes règles que dans la base, migration 0018 ----------
+    async personnelPourReunion() {
+      const d = lireDemo();
+      exigerDirecteur(d);
+      return d.membres.filter((x) => x.actif)
+        .map((x) => ({ id: x.id, prenom: x.prenom, nom: x.nom, statut_personnel: x.statut_personnel ?? null, inscrit: Boolean(x.inscrit) }))
+        .sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.prenom.localeCompare(b.prenom, 'fr'));
+    },
+    async creerReunion(r) {
+      const d = lireDemo();
+      const m = exigerDirecteur(d);
+      if (new Date(r.debut) <= new Date()) throw new Error('La réunion doit être prévue dans le futur.');
+      if (r.fin && new Date(r.fin) <= new Date(r.debut)) throw new Error('L’heure de fin doit être après l’heure de début.');
+      if (!r.participants.length || !r.participants.every((id) => d.membres.some((x) => x.id === id && x.actif))) {
+        throw new Error('Une personne choisie ne fait plus partie du personnel. Actualisez la liste.');
+      }
+      const id = aleatoire(20).toLowerCase();
+      d.reunions = d.reunions ?? [];
+      d.reunions.push({
+        id, titre: r.titre, debut: r.debut, fin: r.fin, lieu: r.lieu, ordre_du_jour: r.ordre_du_jour,
+        organisateur_id: m.id, participants: [...r.participants], suivi: {}, cree_le: new Date().toISOString(),
+      });
+      ecrireDemo(d);
+      return id;
+    },
+    async mesReunions() {
+      const d = lireDemo();
+      const m = exiger(d);
+      return (d.reunions ?? [])
+        .filter((r) => r.organisateur_id === m.id || r.participants.includes(m.id))
+        .sort((a, b) => a.debut.localeCompare(b.debut))
+        .map((r) => {
+          const mon = r.suivi?.[m.id] ?? {};
+          return {
+            id: r.id, titre: r.titre, debut: r.debut, fin: r.fin, lieu: r.lieu, ordre_du_jour: r.ordre_du_jour,
+            organisateur: nomDe(d, r.organisateur_id), est_organisateur: r.organisateur_id === m.id,
+            convoques: r.participants.map((id) => nomDe(d, id)).filter(Boolean),
+            ma_reponse: mon.reponse ?? null, mon_motif: mon.motif ?? null, repondu_le: mon.repondu_le ?? null, lu_le: mon.lu_le ?? null,
+            // Suivi réservé à l’organisateur : réponse et lecture de chaque personne convoquée.
+            reponses: r.organisateur_id !== m.id ? null : r.participants.map((id) => {
+              const x = r.suivi?.[id] ?? {};
+              const p = d.membres.find((y) => y.id === id) ?? {};
+              return {
+                prenom: p.prenom ?? '', nom: p.nom ?? '', reponse: x.reponse ?? null, motif: x.motif ?? null,
+                repondu_le: x.repondu_le ?? null, lu_le: x.lu_le ?? null,
+              };
+            }).sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.prenom.localeCompare(b.prenom, 'fr')),
+          };
+        });
+    },
+    async marquerReunionsLues() {
+      const d = lireDemo();
+      const m = exiger(d);
+      const maintenant = new Date().toISOString();
+      for (const r of d.reunions ?? []) {
+        if (!r.participants.includes(m.id)) continue;
+        r.suivi ??= {};
+        r.suivi[m.id] ??= {};
+        r.suivi[m.id].lu_le ??= maintenant;
+      }
+      ecrireDemo(d);
+    },
+    async repondreReunion(id, presence, motif) {
+      const d = lireDemo();
+      const m = exiger(d);
+      const r = (d.reunions ?? []).find((x) => x.id === id);
+      if (!r || !r.participants.includes(m.id)) throw new Error('Cette réunion ne vous est pas adressée.');
+      if (new Date(r.debut) <= new Date()) throw new Error('La réunion a déjà commencé : la réponse ne peut plus être modifiée.');
+      const saisie = Reunions.validerReponse({ presence, motif });
+      r.suivi ??= {};
+      const precedent = r.suivi[m.id] ?? {};
+      r.suivi[m.id] = {
+        ...precedent, reponse: saisie.presence, motif: saisie.motif,
+        repondu_le: new Date().toISOString(), lu_le: precedent.lu_le ?? new Date().toISOString(),
+      };
+      ecrireDemo(d);
+    },
+    async supprimerReunion(id) {
+      const d = lireDemo();
+      const m = exigerDirecteur(d);
+      const index = (d.reunions ?? []).findIndex((r) => r.id === id && r.organisateur_id === m.id);
+      if (index < 0) throw new Error('Cette réunion n’existe plus, ou elle n’a pas été organisée par vous.');
+      d.reunions.splice(index, 1);
+      ecrireDemo(d);
     },
     // Marque l'écran comme vu maintenant ; renvoie la date de la visite précédente (null la première fois).
     async marquerVu(ecran) {
@@ -980,6 +1079,9 @@ function apiSupabase(sb) {
       // Sans la migration 0010, les congés ne comptent pas dans les avis : les autres avis restent affichés.
       const { data: donneesConges, error: erreurConges } = await sb.rpc('avis_conges');
       const congesLigne = erreurConges ? {} : (donneesConges?.[0] ?? {});
+      // Sans la migration 0018, l'onglet Réunions reste caché : le reste de l'appli fonctionne.
+      const { data: donneesReunions, error: erreurReunions } = await sb.rpc('avis_reunions');
+      const reunionsLigne = erreurReunions ? {} : (donneesReunions?.[0] ?? {});
       return {
         designee: ligne.designee === true,
         reponsesNouvelles: ligne.reponses_nouvelles ?? 0,
@@ -988,7 +1090,40 @@ function apiSupabase(sb) {
         responsableConges: congesLigne.responsable === true,
         congesAValider: congesLigne.a_valider ?? 0,
         congesReponses: congesLigne.reponses_nouvelles ?? 0,
+        reunionsDirecteur: reunionsLigne.directeur === true,
+        reunionsAVenir: reunionsLigne.a_venir ?? 0,
+        reunionsNonLues: reunionsLigne.non_lues ?? 0,
       };
+    },
+    // ---------- réunions : la base contrôle les droits et les règles (migration 0018) ----------
+    async personnelPourReunion() {
+      const { data, error } = await sb.rpc('personnel_pour_reunion');
+      if (error) throw new Error(error.message); // message de la base, en français, sans code technique
+      return data ?? [];
+    },
+    async creerReunion(r) {
+      const { data, error } = await sb.rpc('creer_reunion', {
+        p_titre: r.titre, p_debut: r.debut, p_fin: r.fin, p_lieu: r.lieu, p_ordre_du_jour: r.ordre_du_jour, p_participants: r.participants,
+      });
+      if (error) throw new Error(error.message);
+      return data; // identifiant de la réunion, pour l’alerte
+    },
+    async mesReunions() {
+      const { data, error } = await sb.rpc('mes_reunions');
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
+    async supprimerReunion(id) {
+      const { error } = await sb.rpc('supprimer_reunion', { p_reunion: id });
+      if (error) throw new Error(error.message);
+    },
+    async marquerReunionsLues() {
+      const { error } = await sb.rpc('marquer_reunions_lues');
+      if (error) throw new Error(error.message);
+    },
+    async repondreReunion(id, presence, motif) {
+      const { error } = await sb.rpc('repondre_reunion', { p_reunion: id, p_presence: presence, p_motif: motif });
+      if (error) throw new Error(error.message);
     },
     // Marque l'écran comme vu maintenant ; renvoie la date de la visite précédente (null la première fois).
     async marquerVu(ecran) {
@@ -1126,6 +1261,7 @@ const VUES = {
   info: () => vueInfo(),
   offres: () => vueOffres(),
   conges: () => vueConges(),
+  reunions: () => vueReunions(),
   publier: () => vuePublier(),
   membres: () => vueMembres(),
   questions: () => vueQuestions(),
@@ -1146,6 +1282,7 @@ async function rendre() {
   const avis = await etat.api.avis().catch(() => null);
   dernierAvis = JSON.stringify(avis);
   avisCourant = avis;
+  if (etat.onglet === 'reunions' && !peutVoirReunions(avis)) etat.onglet = 'actus'; // plus de réunion à venir pour cette personne
   app.innerHTML = `
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
@@ -1431,11 +1568,14 @@ async function rafraichirActus() {
 async function ouvrirOnglet(onglet) {
   etat.onglet = onglet;
   if (onglet === 'conges') etat.congesOnglet = null; // la rubrique se choisit à l’ouverture (voir vueConges)
+  if (onglet === 'reunions') etat.reunion = null; // l’écran s’ouvre sur le mois en cours, formulaire fermé
   if (onglet === 'actus') etat.actusNouvelles = 0; // l'écran des actualités montre ce qui est nouveau
   // Ouvrir l'écran d'une information, c'est la lire : le volet qui la signalait se referme.
   if (volet.infos.some((info) => info.onglet === onglet)) fermerVolet();
   try {
     if (onglet === 'questions') etat.vuAvant.reponses = await etat.api.marquerVu('reponses');
+    // Ouvrir la liste des réunions, c’est lire les convocations : la pastille disparaît dès l’affichage.
+    if (onglet === 'reunions' && peutVoirReunions(avisCourant)) await etat.api.marquerReunionsLues();
     if (onglet === 'reception' && (await etat.api.estDestinataire())) {
       etat.vuAvant.questions = await etat.api.marquerVu('questions');
     }
@@ -1445,17 +1585,23 @@ async function ouvrirOnglet(onglet) {
   await rendre();
 }
 
-// Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, Congés, puis Conseil CSE. Deux pastilles rouges : Info CSE compte
-// les nouvelles, Conseil CSE les réponses reçues et non lues. Publier et Salariés sont en haut de l'écran (outilDroite, outilGauche).
+// Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, Congés, Réunions (si concernée), puis Conseil CSE.
+// Les pastilles rouges comptent ce qui est nouveau : Congés à traiter, Info CSE les nouvelles, Réunions les convocations
+// non lues, Conseil CSE les réponses. Les outils (Salariés, Publier, + Réunion) sont en haut de l'écran (outilGauche, outilDroite).
 function navigation(avis) {
-  const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['conges', 'Congés'], ['questions', 'Conseil CSE']];
+  const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['conges', 'Congés'], ...(peutVoirReunions(avis) ? [['reunions', 'Réunions']] : []), ['questions', 'Conseil CSE']];
   const reponses = avis?.reponsesNouvelles ?? 0;
   const aTraiterConges = (avis?.congesAValider ?? 0) + (estResponsable() ? 0 : (avis?.congesReponses ?? 0));
   const nouvelles = etat.actusNouvelles ?? 0;
+  const convocations = avis?.reunionsNonLues ?? 0;
   return liste
     .map(([id, libelle]) => {
       if (id === 'conges' && aTraiterConges) {
         return boutonOnglet(id, libelle, aTraiterConges, `${libelle}, ${aTraiterConges} à traiter`);
+      }
+      if (id === 'reunions' && convocations) {
+        const pluriel = convocations > 1 ? 's' : '';
+        return boutonOnglet(id, libelle, convocations, `${libelle}, ${convocations} convocation${pluriel} non lue${pluriel}`);
       }
       if (id === 'questions' && reponses) {
         const pluriel = reponses > 1 ? 's' : '';
@@ -1477,12 +1623,16 @@ function boutonOnglet(id, libelle, nombre, accessible) {
   return `<button data-action="onglet" data-val="${id}" ${courant} aria-label="${esc(accessible)}"><span class="avec-pastille">${libelle}<span class="pastille-rouge" aria-hidden="true">${nombre}</span></span></button>`;
 }
 
-// Outils des administrateurs et des élus éditeurs, en haut de l'écran : Salariés sous l’enveloppe, Publier sous « Quitter ».
+// Outils en haut de l'écran. À gauche, sous l’enveloppe : Salariés (administrateurs), puis Publier (élus éditeurs et administrateurs).
+// À droite, sous « Quitter » : « + Réunion » pour la personne au statut Directeur. Ce statut n’ajoute que ce bouton-là.
 function outilGauche() {
-  return estAdmin() ? boutonOutil('membres', 'Salariés') : '';
+  return [
+    estAdmin() ? boutonOutil('membres', 'Salariés') : '',
+    estEditeur() ? boutonOutil('publier', 'Publier') : '',
+  ].join('');
 }
 function outilDroite() {
-  return estEditeur() ? boutonOutil('publier', 'Publier') : '';
+  return estDirecteur() ? '<button class="btn petit secondaire outil-entete" data-action="reunion-nouvelle">+ Réunion</button>' : '';
 }
 function boutonOutil(id, libelle) {
   const courant = etat.onglet === id ? ' aria-current="page"' : '';
@@ -1582,7 +1732,7 @@ function vueInscription() {
       <label>Votre statut
         <select name="statut" required>
           <option value="" disabled selected>Choisissez dans la liste</option>
-          ${optionsStatuts()}
+          ${optionsStatuts('', null, STATUTS_ATTRIBUES_PAR_ADMIN)}
         </select>
       </label>
       <label>Code personnel (6 chiffres)
@@ -2385,6 +2535,7 @@ const libelleCreneau = (ligne) => {
 // Icônes des champs Jour et Heure : un calendrier, une horloge (traits, couleur donnée par le CSS).
 const ICONE_CALENDRIER = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
 const ICONE_HORLOGE = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+const ICONE_LOUPE = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>';
 
 // Réponse écrite. Quand la personne a proposé des rendez-vous, le choix (confirmer l’un d’eux, ou en proposer un autre)
 // part dans le même envoi que le texte, le rendez-vous en premier.
@@ -2827,7 +2978,7 @@ async function traiter(form) {
     const prenom = texte(fd.get('prenom'));
     if (!nom || !prenom) throw new Error('Indiquez votre nom et votre prénom.');
     const statut = String(fd.get('statut') ?? '');
-    if (!estStatut(statut)) throw new Error(MSG_STATUT);
+    if (!estStatut(statut) || STATUTS_ATTRIBUES_PAR_ADMIN.includes(statut)) throw new Error(MSG_STATUT);
     const code = lireCodePersonnel(fd);
     if (code !== String(fd.get('confirmation') ?? '').trim()) throw new Error('Les deux codes ne correspondent pas.');
     preferenceRester(true); // après la création, la personne reste connectée sur ce téléphone, comme auparavant
@@ -2842,6 +2993,8 @@ async function traiter(form) {
   if (type === 'ajouter-personnes') return ajouterDepuisFormulaire(fd);
   if (type === 'conge') return envoyerCongeDepuisFormulaire(fd);
   if (type === 'fermer-periode') return fermerPeriodeDepuisFormulaire(fd);
+  if (type === 'creer-reunion') return creerReunionDepuisFormulaire(fd);
+  if (type === 'repondre-reunion') return repondreReunionDepuisFormulaire(fd, form.dataset.id);
   if (type === 'repondre') {
     const message = composerReponse(fd, form.querySelector('input[name="creneau"]') !== null);
     try {
@@ -2873,6 +3026,282 @@ async function traiter(form) {
     flash('Votre demande est envoyée. Les personnes désignées la liront.');
     await afficherOnglet();
   }
+}
+
+// ---------- réunions (statut Directeur) ----------
+// La personne au statut Directeur organise une réunion : jour, heures, objet, lieu, ordre du jour et personnes convoquées.
+// Les personnes convoquées la voient, confirment leur présence ou leur absence (motif obligatoire en cas d’absence),
+// et la lecture de la convocation est notée : l’organisateur la voit dans le suivi. La base refait les contrôles (migration 0018).
+// Pour les autres, l’onglet n’apparaît que s’il y a une réunion à venir qui les concerne.
+const estDirecteur = () => etat.membre?.statut_personnel === 'directeur';
+const peutVoirReunions = (avis) => estDirecteur() || (avis?.reunionsAVenir ?? 0) > 0;
+// Ce que montre l’écran : mois affiché, jour choisi, formulaire ouvert ou non, réponse en cours de modification, réunions chargées, personnes proposées.
+const reunionEtat = () => (etat.reunion ??= { mois: aujourdhuiIso().slice(0, 7), jour: '', formulaire: false, reponseOuverte: null, toutes: [], personnel: [] });
+const decalerMoisReunion = (mois, n) => {
+  const [annee, numero] = mois.split('-').map(Number);
+  const suivant = new Date(annee, numero - 1 + n, 1);
+  return `${suivant.getFullYear()}-${String(suivant.getMonth() + 1).padStart(2, '0')}`;
+};
+const fonctionDe = (p) => STATUTS[p.statut_personnel] ?? 'Fonction non renseignée';
+// « 3 résultats sur 12 » pendant une recherche, « 12 personnes » sinon.
+const libelleCompteReunion = (visibles, total, recherche) => (recherche
+  ? `${visibles} résultat${visibles > 1 ? 's' : ''} sur ${total}`
+  : `${total} personne${total > 1 ? 's' : ''}`);
+// En-tête de la liste des personnes choisies.
+const enteteChoixReunion = (n) => (n
+  ? `${n} personne${n > 1 ? 's' : ''} convoquée${n > 1 ? 's' : ''} :`
+  : 'Aucune personne convoquée pour l’instant.');
+
+// Calendrier du mois : un point sous les jours qui ont une réunion. Seul le directeur touche un jour, pour créer une réunion.
+function calendrierReunions(reunions, mois, choisi) {
+  const [annee, numero] = mois.split('-').map(Number);
+  const aujourdhui = aujourdhuiIso();
+  const jours = new Set(reunions.map((r) => Reunions.cleJour(r.debut)));
+  const cases = Conges.grilleMois(annee, numero).map((k) => {
+    if (!k) return '<span aria-hidden="true"></span>';
+    const avecReunion = jours.has(k);
+    const classes = `cal-jour${k === aujourdhui ? ' aujourdhui' : ''}`;
+    const point = avecReunion ? '<span class="point-reunion" aria-hidden="true"></span>' : '';
+    if (!estDirecteur()) return `<span class="${classes}">${Number(k.slice(8, 10))}${point}</span>`;
+    const libelle = Conges.libelleDates({ debut: k }) + (avecReunion ? ', réunion prévue' : '');
+    return `<button type="button" class="${classes}" data-action="reunion-jour" data-val="${k}" aria-pressed="${k === choisi}" aria-label="${esc(libelle)}"${k < aujourdhui ? ' disabled' : ''}>${Number(k.slice(8, 10))}${point}</button>`;
+  }).join('');
+  return `
+    <div class="cal reunion-calendrier">
+      <div class="cal-entete">
+        <button type="button" class="cal-nav" data-action="reunion-mois" data-val="-1" aria-label="Mois précédent">‹</button>
+        <p>${esc(Conges.MOIS_LONGS[numero - 1])} ${annee}</p>
+        <button type="button" class="cal-nav" data-action="reunion-mois" data-val="1" aria-label="Mois suivant">›</button>
+      </div>
+      <div class="cal-grille">
+        ${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j) => `<span class="cal-titre" aria-hidden="true">${j}</span>`).join('')}
+        ${cases}
+      </div>
+    </div>`;
+}
+
+// Formulaire de création, ouvert sous le calendrier. Les personnes viennent de la liste du personnel (nom, fonction) :
+// on les cherche par nom, on coche, et les personnes choisies s’affichent en puces que l’on retire d’un clic.
+function formulaireReunion() {
+  const r = reunionEtat();
+  const aujourdhui = aujourdhuiIso();
+  const personnes = r.personnel.map((p) => {
+    const nom = `${p.prenom} ${p.nom}`;
+    return `
+        <label class="choix-personne" data-nom="${esc(nom)}">
+          <input type="checkbox" name="participants" value="${esc(p.id)}" data-nom="${esc(nom)}">
+          <span>${esc(nom)}<small>${esc(fonctionDe(p))}${p.inscrit ? '' : ' · sans compte pour l’instant'}</small></span>
+        </label>`;
+  }).join('');
+  return `
+    <form class="formulaire reunion-formulaire" data-form="creer-reunion" novalidate>
+      <p class="titre-formulaire">Nouvelle réunion</p>
+      <label>Objet
+        <input type="text" name="titre" maxlength="150" required>
+      </label>
+      <label>Jour
+        <span class="saisie">${ICONE_CALENDRIER}<input type="date" name="jour" value="${esc(r.jour || aujourdhui)}" min="${aujourdhui}" required></span>
+      </label>
+      <div class="champs-reunion">
+        <label>Début
+          <span class="saisie">${ICONE_HORLOGE}<input type="time" name="heureDebut" value="09:00" required></span>
+        </label>
+        <label><span>Fin <span class="meta">facultatif</span></span>
+          <span class="saisie">${ICONE_HORLOGE}<input type="time" name="heureFin"></span>
+        </label>
+      </div>
+      <label><span>Lieu <span class="meta">facultatif</span></span>
+        <input type="text" name="lieu" maxlength="200">
+      </label>
+      <label><span>Ordre du jour <span class="meta">facultatif, un point par ligne</span></span>
+        <textarea name="ordre_du_jour" rows="4" maxlength="3000"></textarea>
+      </label>
+      <fieldset class="convoques">
+        <legend>Personnes convoquées</legend>
+        <label class="reunion-recherche">Rechercher une personne
+          <span class="saisie">${ICONE_LOUPE}<input type="search" name="recherche" autocomplete="off" data-input="recherche-reunion"></span>
+        </label>
+        <div class="reunion-puces" id="reunion-puces" aria-live="polite"><p class="meta">${esc(enteteChoixReunion(0))}</p></div>
+        <div class="reunion-resultats-entete">
+          <p class="meta" id="reunion-compte">${esc(libelleCompteReunion(r.personnel.length, r.personnel.length, ''))}</p>
+          <button type="button" class="btn petit secondaire" data-action="reunion-tout">Tout cocher les résultats</button>
+        </div>
+        <div class="reunion-resultats" id="reunion-resultats">
+          ${personnes || '<p class="meta">Aucune personne dans la liste du personnel.</p>'}
+        </div>
+      </fieldset>
+      <div class="actions">
+        <button class="btn" type="submit">Valider la réunion</button>
+        <button class="btn secondaire" type="button" data-action="reunion-fermer">Annuler</button>
+      </div>
+    </form>`;
+}
+
+// Côté organisateur : qui a répondu, et qui a lu la convocation. Les absences portent leur motif.
+function blocSuivi(x) {
+  const reponses = x.reponses ?? [];
+  const { presences, absences, sansReponse, nonLues } = Reunions.resumeReponses(reponses);
+  const cle = `reponses-${x.id}`;
+  return `
+    <details class="reunion-reponses" data-cle="${esc(cle)}"${etat.ouvertes.has(cle) ? ' open' : ''}>
+      <summary>Suivi : ${presences} présent${presences > 1 ? 's' : ''}, ${absences} absent${absences > 1 ? 's' : ''}, ${sansReponse} sans réponse, ${nonLues} non lue${nonLues > 1 ? 's' : ''}</summary>
+      <ul class="reunion-liste-reponses">
+        ${reponses.map((p) => `
+        <li class="${Reunions.classeReponse(p)}">
+          <span class="reunion-personne">${esc(`${p.prenom} ${p.nom}`)}</span>
+          <span class="reunion-etat-reponse">${esc(Reunions.libelleReponse(p))}</span>
+          <span class="reunion-lecture${p.lu_le ? '' : ' a-lire'}">${esc(Reunions.libelleLecture(p.lu_le))}</span>
+        </li>`).join('')}
+      </ul>
+    </details>`;
+}
+
+// Côté personne convoquée : sa réponse. Le formulaire est ouvert tant qu’elle n’a pas répondu, puis sur « Modifier ».
+// Il n’y a plus de réponse possible une fois la réunion commencée (la base le refuse aussi).
+function blocReponseReunion(x) {
+  const r = reunionEtat();
+  const aRepondu = x.ma_reponse === true || x.ma_reponse === false;
+  const peut = Reunions.peutRepondre(x.debut);
+  const ouvert = peut && (!aRepondu || r.reponseOuverte === x.id);
+  let action = '';
+  if (ouvert) action = formulaireReponse(x, aRepondu);
+  else if (peut) action = `<div class="actions"><button type="button" class="btn petit secondaire" data-action="reunion-repondre-ouvrir" data-id="${esc(x.id)}">Modifier ma réponse</button></div>`;
+  else action = '<p class="meta">La réunion a commencé : la réponse n’est plus possible.</p>';
+  return `
+    <section class="reunion-reponse" aria-label="Ma réponse">
+      <p class="reunion-etat-reponse ${Reunions.classeReponse({ reponse: x.ma_reponse })}">${esc(Reunions.libelleReponse({ reponse: x.ma_reponse, motif: x.mon_motif, repondu_le: x.repondu_le }))}</p>
+      ${action}
+    </section>`;
+}
+
+// Présence, ou absence avec le motif (obligatoire). Le champ du motif n’apparaît qu’en cas d’absence.
+function formulaireReponse(x, aRepondu) {
+  const absent = x.ma_reponse === false;
+  return `
+    <form class="formulaire reunion-reponse-formulaire" data-form="repondre-reunion" data-id="${esc(x.id)}" novalidate>
+      <fieldset class="choix-reponse">
+        <legend>Serez-vous présent ?</legend>
+        <label><input type="radio" name="presence" value="oui"${x.ma_reponse === true ? ' checked' : ''}><span>Je confirme ma présence</span></label>
+        <label><input type="radio" name="presence" value="non"${absent ? ' checked' : ''}><span>Je ne peux pas venir</span></label>
+      </fieldset>
+      <label class="motif-reunion"${absent ? '' : ' hidden'}><span>Motif de mon absence <span class="meta">obligatoire</span></span>
+        <textarea name="motif" rows="2" maxlength="500">${esc(x.mon_motif ?? '')}</textarea>
+      </label>
+      <div class="actions">
+        <button class="btn" type="submit">Envoyer ma réponse</button>
+        ${aRepondu ? '<button class="btn secondaire" type="button" data-action="reunion-repondre-fermer">Annuler</button>' : ''}
+      </div>
+    </form>`;
+}
+
+// Une réunion : quand, objet, lieu, ordre du jour. Organisateur : le suivi et la suppression. Personne convoquée : sa réponse.
+const carteReunion = (x) => `
+  <article class="carte reunion-carte">
+    <p class="reunion-date">${esc(Reunions.libelleCreneau(x.debut, x.fin))}</p>
+    <h2>${esc(x.titre)}</h2>
+    ${x.lieu ? `<p class="meta">${esc(x.lieu)}</p>` : ''}
+    ${x.ordre_du_jour ? `<ol class="ordre-du-jour">${Reunions.lignesOrdre(x.ordre_du_jour).map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
+    ${x.est_organisateur
+      ? `${blocSuivi(x)}
+    <div class="actions marge"><button type="button" class="btn petit danger" data-action="supprimer-reunion" data-id="${esc(x.id)}">Supprimer la réunion</button></div>`
+      : `<p class="convoques-liste">Convoqués : ${esc((x.convoques ?? []).join(', ') || 'personne')}</p>
+    ${blocReponseReunion(x)}
+    <p class="meta">Organisée par ${esc(x.organisateur)}</p>`}
+  </article>`;
+
+// Écran Réunions : calendrier, formulaire (directeur), réunions à venir, puis les passées.
+// Ouvrir l’écran, c’est lire les convocations : on le note avant de charger la liste, pour que la lecture apparaisse tout de suite.
+async function vueReunions() {
+  const r = reunionEtat();
+  if (peutVoirReunions(avisCourant)) await etat.api.marquerReunionsLues().catch(() => {});
+  r.toutes = await etat.api.mesReunions();
+  const maintenant = Date.now();
+  const aVenir = r.toutes.filter((x) => millisecondes(x.debut) >= maintenant);
+  const passees = r.toutes.filter((x) => millisecondes(x.debut) < maintenant).reverse();
+  return `
+    <div class="bloc">
+      <h2>Réunions</h2>
+      <div id="reunions-calendrier">${calendrierReunions(r.toutes, r.mois, r.formulaire ? r.jour : '')}</div>
+      <div id="reunions-formulaire">${r.formulaire ? formulaireReunion() : ''}</div>
+    </div>
+    <div class="bloc" id="reunions-liste">
+      <h2>À venir</h2>
+      ${aVenir.map(carteReunion).join('') || '<p class="muet">Aucune réunion à venir.</p>'}
+      ${passees.length ? `<details class="reunions-passees"><summary>Réunions passées (${passees.length})</summary>${passees.map(carteReunion).join('')}</details>` : ''}
+    </div>`;
+}
+
+function redessinerFormulaireReunion() {
+  const zone = document.getElementById('reunions-formulaire');
+  if (zone) zone.innerHTML = reunionEtat().formulaire ? formulaireReunion() : '';
+}
+function redessinerCalendrierReunions() {
+  const zone = document.getElementById('reunions-calendrier');
+  const r = reunionEtat();
+  if (zone) zone.innerHTML = calendrierReunions(r.toutes, r.mois, r.formulaire ? r.jour : '');
+}
+
+// Ouvre le formulaire pour un jour ; la liste des personnes se charge à l’ouverture.
+async function ouvrirFormulaireReunion(jour) {
+  const r = reunionEtat();
+  r.jour = jour;
+  r.personnel = await etat.api.personnelPourReunion();
+  r.formulaire = true;
+  redessinerFormulaireReunion();
+  redessinerCalendrierReunions();
+  document.getElementById('reunions-formulaire')?.scrollIntoView({ block: 'start' });
+}
+
+// La recherche ne redessine pas la liste : elle masque les lignes, pour garder la saisie et les cases déjà cochées.
+function majRechercheReunion() {
+  const recherche = document.querySelector('#reunions-formulaire input[name="recherche"]')?.value.trim() ?? '';
+  const lignes = [...document.querySelectorAll('#reunion-resultats .choix-personne')];
+  let visibles = 0;
+  for (const ligne of lignes) {
+    const ok = Reunions.correspondNom(ligne.dataset.nom, recherche);
+    ligne.hidden = !ok;
+    if (ok) visibles++;
+  }
+  const compte = document.getElementById('reunion-compte');
+  if (compte) compte.textContent = libelleCompteReunion(visibles, lignes.length, recherche);
+}
+
+// Les personnes cochées s’affichent en puces ; un clic sur × retire la personne.
+function majChoixReunion() {
+  const zone = document.getElementById('reunion-puces');
+  if (!zone) return;
+  const cochees = [...document.querySelectorAll('#reunions-formulaire input[name="participants"]:checked')];
+  zone.innerHTML = `<p class="meta">${esc(enteteChoixReunion(cochees.length))}</p>${cochees.map((c) => `
+    <button type="button" class="reunion-puce" data-action="reunion-retirer" data-val="${esc(c.value)}" aria-label="Retirer ${esc(c.dataset.nom)}">${esc(c.dataset.nom)}<span aria-hidden="true"> ×</span></button>`).join('')}`;
+}
+
+// Envoi : composerReunion contrôle la saisie (messages en français), puis la base refait les contrôles.
+// L’alerte part après l’enregistrement : si elle échoue, la réunion reste enregistrée et le dit.
+async function creerReunionDepuisFormulaire(fd) {
+  const reunion = Reunions.composerReunion({
+    titre: fd.get('titre'), jour: fd.get('jour'), heureDebut: fd.get('heureDebut'), heureFin: fd.get('heureFin'),
+    lieu: fd.get('lieu'), ordre_du_jour: fd.get('ordre_du_jour'), participants: fd.getAll('participants'),
+  });
+  const id = await etat.api.creerReunion(reunion);
+  const nombre = reunion.participants.length;
+  const r = reunionEtat();
+  r.formulaire = false;
+  r.jour = '';
+  r.mois = Reunions.cleJour(reunion.debut).slice(0, 7); // le calendrier montre le mois de la réunion créée
+  const bilan = `Réunion créée : ${nombre} personne${nombre > 1 ? 's' : ''} convoquée${nombre > 1 ? 's' : ''}.`;
+  if (!CONFIG.vapidPublicKey) flash(bilan);
+  else if (await alerterSansBloquer('reunion', id)) flash(`${bilan} Une alerte part vers les téléphones qui ont activé les alertes.`);
+  else flash(`${bilan} L’alerte n’a pas pu partir : les personnes convoquées la verront dans l’onglet Réunions.`, 'erreur');
+  await afficherOnglet();
+}
+
+// Réponse d’une personne convoquée. La base refait les contrôles (réunion pas encore commencée, motif si absence).
+async function repondreReunionDepuisFormulaire(fd, id) {
+  const reponse = Reunions.composerReponse({ presence: fd.get('presence'), motif: fd.get('motif') });
+  await etat.api.repondreReunion(id, reponse.presence, reponse.motif);
+  reunionEtat().reponseOuverte = null;
+  flash(reponse.presence ? 'Votre présence est confirmée.' : 'Votre absence est enregistrée, avec son motif.');
+  await afficherOnglet();
 }
 
 // ---------- congés ----------
@@ -3691,6 +4120,65 @@ document.addEventListener('click', async (ev) => {
         flash('Alertes désactivées sur ce téléphone.');
         await afficherOnglet();
         break;
+      case 'reunion-mois':
+        reunionEtat().mois = decalerMoisReunion(reunionEtat().mois, Number(val));
+        redessinerCalendrierReunions();
+        break;
+      case 'reunion-jour': {
+        const r = reunionEtat();
+        r.jour = val;
+        if (r.formulaire) {
+          // Le formulaire est déjà ouvert : seul le jour change, ce qui est déjà écrit reste.
+          const champ = document.querySelector('#reunions-formulaire input[name="jour"]');
+          if (champ) champ.value = val;
+          redessinerCalendrierReunions();
+        } else {
+          await ouvrirFormulaireReunion(val);
+        }
+        break;
+      }
+      case 'reunion-nouvelle':
+        // Depuis n’importe quel écran : on ouvre l’onglet Réunions, puis le formulaire (s’il n’est pas déjà ouvert).
+        if (etat.onglet !== 'reunions') await ouvrirOnglet('reunions');
+        if (!reunionEtat().formulaire) await ouvrirFormulaireReunion(reunionEtat().jour || aujourdhuiIso());
+        document.getElementById('reunions-formulaire')?.scrollIntoView({ block: 'start' });
+        break;
+      case 'reunion-retirer': {
+        const personne = [...document.querySelectorAll('#reunions-formulaire input[name="participants"]')].find((c) => c.value === val);
+        if (personne) personne.checked = false;
+        majChoixReunion();
+        break;
+      }
+      case 'reunion-repondre-ouvrir':
+        reunionEtat().reponseOuverte = id;
+        await afficherOnglet();
+        break;
+      case 'reunion-repondre-fermer':
+        reunionEtat().reponseOuverte = null;
+        await afficherOnglet();
+        break;
+      case 'reunion-fermer':
+        reunionEtat().formulaire = false;
+        redessinerFormulaireReunion();
+        redessinerCalendrierReunions();
+        break;
+      case 'reunion-tout':
+        // Coche les personnes affichées par la recherche (toutes, si la recherche est vide).
+        document.querySelectorAll('#reunion-resultats .choix-personne:not([hidden]) input[name="participants"]')
+          .forEach((c) => { c.checked = true; });
+        majChoixReunion();
+        break;
+      case 'supprimer-reunion':
+        // Même confirmation que pour les autres suppressions : un premier clic demande la confirmation.
+        if (el.dataset.confirme !== '1') {
+          el.dataset.confirme = '1';
+          el.textContent = 'Confirmer la suppression';
+          break;
+        }
+        await etat.api.supprimerReunion(id);
+        flash('Réunion supprimée.');
+        await afficherOnglet();
+        break;
       case 'supprimer-demande':
         // Même confirmation dans la page que pour les autres suppressions.
         if (el.dataset.confirme !== '1') {
@@ -3729,6 +4217,20 @@ document.addEventListener('change', async (ev) => {
   await afficherOnglet();
 });
 
+// Réunions : une case cochée met à jour les puces ; le motif d’absence n’apparaît qu’en cas d’absence.
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.name === 'participants' && el.form?.dataset.form === 'creer-reunion') majChoixReunion();
+  if (el.name === 'presence' && el.form?.dataset.form === 'repondre-reunion') {
+    const motif = el.form.querySelector('.motif-reunion');
+    if (motif) motif.hidden = el.value !== 'non';
+  }
+});
+// La recherche ne doit pas envoyer le formulaire de création quand on appuie sur Entrée.
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && ev.target.dataset?.input === 'recherche-reunion') ev.preventDefault();
+});
+
 // Heure du calendrier : l’heure proposée pour les prochains jours touchés, ou celle d’un jour déjà choisi.
 // Pas de redessin ici : la liste affiche déjà la valeur choisie, et le champ garde le focus.
 // Heures et motif de la demande de congé : gardés dans le brouillon. Une heure met à jour le décompte.
@@ -3757,6 +4259,7 @@ function memoriserOuvertures() {
 }
 
 document.addEventListener('input', (ev) => {
+  if (ev.target.dataset.input === 'recherche-reunion') return majRechercheReunion();
   if (ev.target.dataset.input !== 'filtre') return;
   memoriserOuvertures();
   etat.filtre = ev.target.value;
@@ -3789,7 +4292,13 @@ async function demarrer() {
     etat.onglet = 'conges'; // ouvert depuis une alerte sur le téléphone
     history.replaceState(null, '', location.pathname + location.search);
   }
+  if (location.hash === '#reunions') {
+    etat.onglet = 'reunions'; // ouvert depuis une alerte sur le téléphone
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   etat.membre = await etat.api.session();
+  // Ouvert depuis l’alerte : la convocation est lue, comme à l’ouverture de l’onglet (la pastille ne reste pas affichée).
+  if (etat.membre && etat.onglet === 'reunions') await etat.api.marquerReunionsLues().catch(() => {});
   if (lien) {
     if (etat.membre) flash('Vous avez déjà un compte sur ce téléphone : c’est terminé, vous êtes connecté.');
     else etat.ecran = 'inscription';

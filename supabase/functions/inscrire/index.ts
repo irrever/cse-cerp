@@ -4,7 +4,7 @@
 // La clé « service_role » n'est utilisée que côté serveur.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { identifiantDe } from '../_shared/identifiant.ts';
-import { STATUTS } from '../_shared/statuts.ts';
+import { STATUTS, STATUTS_ATTRIBUES_PAR_ADMIN } from '../_shared/statuts.ts';
 
 const DOMAINE = 'cse.invalid'; // identique à domaineEmail dans web/config.js
 const LONGUEUR_MAX = 60;
@@ -41,7 +41,8 @@ Deno.serve(async (req: Request) => {
   if (!/^\d{6}$/.test(code)) {
     return reponse({ erreur: 'Le code personnel comporte exactement 6 chiffres.' }, 400);
   }
-  if (!STATUTS.includes(statut)) {
+  // Un statut qui donne des droits (Directeur) est attribué par un administrateur, jamais choisi ici.
+  if (!STATUTS.includes(statut) || STATUTS_ATTRIBUES_PAR_ADMIN.includes(statut)) {
     return reponse({ erreur: 'Choisissez votre statut dans la liste.' }, 400);
   }
   const identifiant = identifiantDe(nom, prenom);
@@ -55,7 +56,7 @@ Deno.serve(async (req: Request) => {
     // 1. La personne figure-t-elle sur la liste, active et sans compte ?
     const { data: ligne, error: erreurLecture } = await admin
       .from('membres')
-      .select('id, user_id, actif')
+      .select('id, user_id, actif, statut_personnel')
       .eq('identifiant', identifiant)
       .maybeSingle();
     if (erreurLecture) throw new Error(erreurLecture.message);
@@ -71,10 +72,11 @@ Deno.serve(async (req: Request) => {
     if (erreurCompte || !cree?.user) return reponse({ erreur: REFUS }, 400);
 
     // 3. Rattachement seulement si la ligne est toujours libre. Sinon, le compte créé est retiré.
-    // Le statut choisi par la personne est enregistré dans la même écriture.
+    // Le statut choisi par la personne est enregistré dans la même écriture, sauf un statut attribué par un administrateur (Directeur) : il reste.
+    const statutFinal = STATUTS_ATTRIBUES_PAR_ADMIN.includes(ligne.statut_personnel ?? '') ? ligne.statut_personnel : statut;
     const { data: rattachee, error: erreurRattachement } = await admin
       .from('membres')
-      .update({ user_id: cree.user.id, statut_personnel: statut })
+      .update({ user_id: cree.user.id, statut_personnel: statutFinal })
       .eq('id', ligne.id)
       .is('user_id', null)
       .select('id');

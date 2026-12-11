@@ -608,6 +608,11 @@ function apiDemo() {
         reunionsDirecteur: m.statut_personnel === 'directeur',
         reunionsAVenir: (d.reunions ?? []).filter((r) => r.debut > new Date().toISOString() && (r.organisateur_id === m.id || r.participants.includes(m.id))).length,
         reunionsNonLues: (d.reunions ?? []).filter((r) => r.debut > new Date().toISOString() && r.participants.includes(m.id) && !r.suivi?.[m.id]?.lu_le).length,
+        // Réponses reçues à mes réunions depuis ma dernière ouverture de l’onglet (même règle que la base, migration 0019).
+        reunionsReponsesNouvelles: (d.reunions ?? [])
+          .filter((r) => r.organisateur_id === m.id)
+          .reduce((total, r) => total + Object.entries(r.suivi ?? {})
+            .filter(([id, x]) => id !== m.id && x.repondu_le && x.repondu_le > (d.reunionsVues?.[m.id] ?? '')).length, 0),
       };
     },
     // ---------- réunions (démonstration) : mêmes règles que dans la base, migration 0018 ----------
@@ -670,6 +675,7 @@ function apiDemo() {
         r.suivi[m.id] ??= {};
         r.suivi[m.id].lu_le ??= maintenant;
       }
+      d.reunionsVues = { ...(d.reunionsVues ?? {}), [m.id]: maintenant };
       ecrireDemo(d);
     },
     async repondreReunion(id, presence, motif) {
@@ -1093,6 +1099,8 @@ function apiSupabase(sb) {
         reunionsDirecteur: reunionsLigne.directeur === true,
         reunionsAVenir: reunionsLigne.a_venir ?? 0,
         reunionsNonLues: reunionsLigne.non_lues ?? 0,
+        // Réponses reçues par l’organisateur depuis sa dernière ouverture de l’onglet (migration 0019).
+        reunionsReponsesNouvelles: reunionsLigne.reponses_nouvelles ?? 0,
       };
     },
     // ---------- réunions : la base contrôle les droits et les règles (migration 0018) ----------
@@ -1282,7 +1290,7 @@ async function rendre() {
   const avis = await etat.api.avis().catch(() => null);
   dernierAvis = JSON.stringify(avis);
   avisCourant = avis;
-  if (etat.onglet === 'reunions' && !peutVoirReunions(avis)) etat.onglet = 'actus'; // plus de réunion à venir pour cette personne
+  if (etat.onglet === 'reunions' && !peutVoirReunions(avis) && !(avis?.reunionsReponsesNouvelles ?? 0)) etat.onglet = 'actus'; // plus de réunion à venir pour cette personne
   app.innerHTML = `
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
@@ -1319,7 +1327,23 @@ function enveloppes(avis) {
     const n = avis.reponsesNouvelles;
     boutons.push(boutonEnveloppe('questions', `Réponses à vos demandes : ${n} nouvelle${n > 1 ? 's' : ''}`, n));
   }
+  // Réunions : tant qu'une réunion est à venir, l'enveloppe donne accès à la liste. Un chiffre s'y ajoute pour une convocation
+  // non lue (personne convoquée) ou une réponse reçue (organisateur), et disparaît à l'ouverture de l'onglet.
+  const reunions = (avis.reunionsNonLues ?? 0) + (avis.reunionsReponsesNouvelles ?? 0);
+  if (reunions || avis.reunionsAVenir) {
+    boutons.push(boutonEnveloppe('reunions', libelleEnveloppeReunions(avis), reunions, etat.onglet === 'reunions'));
+  }
   return boutons.join('');
+}
+
+// Ce que dit l'enveloppe Réunions : ce qui est nouveau, ou seulement l'accès à la liste.
+function libelleEnveloppeReunions(avis) {
+  const convocations = avis.reunionsNonLues ?? 0;
+  const reponses = avis.reunionsReponsesNouvelles ?? 0;
+  const morceaux = [];
+  if (convocations) morceaux.push(`${convocations} convocation${convocations > 1 ? 's' : ''} non lue${convocations > 1 ? 's' : ''}`);
+  if (reponses) morceaux.push(`${reponses} réponse${reponses > 1 ? 's' : ''} reçue${reponses > 1 ? 's' : ''}`);
+  return morceaux.length ? `Réunions : ${morceaux.join(', ')}` : 'Réunions à venir';
 }
 
 function boutonEnveloppe(onglet, libelle, nombre, active) {
@@ -1574,8 +1598,8 @@ async function ouvrirOnglet(onglet) {
   if (volet.infos.some((info) => info.onglet === onglet)) fermerVolet();
   try {
     if (onglet === 'questions') etat.vuAvant.reponses = await etat.api.marquerVu('reponses');
-    // Ouvrir la liste des réunions, c’est lire les convocations : la pastille disparaît dès l’affichage.
-    if (onglet === 'reunions' && peutVoirReunions(avisCourant)) await etat.api.marquerReunionsLues();
+    // Ouvrir la liste des réunions, c’est lire les convocations et voir les réponses : l’enveloppe disparaît dès l’affichage.
+    if (onglet === 'reunions') await etat.api.marquerReunionsLues();
     if (onglet === 'reception' && (await etat.api.estDestinataire())) {
       etat.vuAvant.questions = await etat.api.marquerVu('questions');
     }
@@ -1585,23 +1609,18 @@ async function ouvrirOnglet(onglet) {
   await rendre();
 }
 
-// Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, Congés, Réunions (si concernée), puis Conseil CSE.
-// Les pastilles rouges comptent ce qui est nouveau : Congés à traiter, Info CSE les nouvelles, Réunions les convocations
-// non lues, Conseil CSE les réponses. Les outils (Salariés, Publier, + Réunion) sont en haut de l'écran (outilGauche, outilDroite).
+// Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, Congés, puis Conseil CSE.
+// Les pastilles rouges comptent ce qui est nouveau : Congés à traiter, Info CSE les nouvelles, Conseil CSE les réponses.
+// Les Réunions se trouvent dans l'enveloppe du haut, à gauche (enveloppes). Les outils (Salariés, Publier, + Réunion) sont en haut de l'écran (outilGauche, outilDroite).
 function navigation(avis) {
-  const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['conges', 'Congés'], ...(peutVoirReunions(avis) ? [['reunions', 'Réunions']] : []), ['questions', 'Conseil CSE']];
+  const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['conges', 'Congés'], ['questions', 'Conseil CSE']];
   const reponses = avis?.reponsesNouvelles ?? 0;
   const aTraiterConges = (avis?.congesAValider ?? 0) + (estResponsable() ? 0 : (avis?.congesReponses ?? 0));
   const nouvelles = etat.actusNouvelles ?? 0;
-  const convocations = avis?.reunionsNonLues ?? 0;
   return liste
     .map(([id, libelle]) => {
       if (id === 'conges' && aTraiterConges) {
         return boutonOnglet(id, libelle, aTraiterConges, `${libelle}, ${aTraiterConges} à traiter`);
-      }
-      if (id === 'reunions' && convocations) {
-        const pluriel = convocations > 1 ? 's' : '';
-        return boutonOnglet(id, libelle, convocations, `${libelle}, ${convocations} convocation${pluriel} non lue${pluriel}`);
       }
       if (id === 'questions' && reponses) {
         const pluriel = reponses > 1 ? 's' : '';
@@ -3209,21 +3228,21 @@ const carteReunion = (x) => `
     <p class="meta">Organisée par ${esc(x.organisateur)}</p>`}
   </article>`;
 
-// Écran Réunions : calendrier, formulaire (directeur), réunions à venir, puis les passées.
-// Ouvrir l’écran, c’est lire les convocations : on le note avant de charger la liste, pour que la lecture apparaisse tout de suite.
+// Écran Réunions : calendrier et formulaire (directeur seulement), réunions à venir, puis les passées.
+// La lecture est notée à l’ouverture de l’onglet (ouvrirOnglet), avant l’affichage de l’enveloppe.
 async function vueReunions() {
   const r = reunionEtat();
-  if (peutVoirReunions(avisCourant)) await etat.api.marquerReunionsLues().catch(() => {});
   r.toutes = await etat.api.mesReunions();
   const maintenant = Date.now();
   const aVenir = r.toutes.filter((x) => millisecondes(x.debut) >= maintenant);
   const passees = r.toutes.filter((x) => millisecondes(x.debut) < maintenant).reverse();
+  // Le calendrier et le formulaire sont pour le directeur : une personne convoquée voit seulement la liste.
   return `
-    <div class="bloc">
+    ${estDirecteur() ? `<div class="bloc">
       <h2>Réunions</h2>
       <div id="reunions-calendrier">${calendrierReunions(r.toutes, r.mois, r.formulaire ? r.jour : '')}</div>
       <div id="reunions-formulaire">${r.formulaire ? formulaireReunion() : ''}</div>
-    </div>
+    </div>` : ''}
     <div class="bloc" id="reunions-liste">
       <h2>À venir</h2>
       ${aVenir.map(carteReunion).join('') || '<p class="muet">Aucune réunion à venir.</p>'}

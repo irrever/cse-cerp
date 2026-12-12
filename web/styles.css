@@ -512,6 +512,15 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .reunion-reponses summary {
   display: flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--bleu); cursor: pointer;
 }
+/* Nombre de participants, pour le directeur : une barre proportionnelle (présents, absents, sans réponse) et les chiffres en clair */
+.participants-visuel { margin: 12px 0 4px; }
+.participants-chiffre { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.barre-participants { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #d9dee6; }
+.barre-participants span { flex: 1 1 0; min-width: 0; }
+.barre-participants .part-presents { background: var(--vert); }
+.barre-participants .part-absents { background: var(--rouge); }
+.barre-participants .part-sans { background: var(--gris); }
+.participants-visuel .meta { margin: 6px 0 0; }
 .reunion-liste-reponses { margin: 0; padding: 0; list-style: none; }
 .reunion-liste-reponses li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid #d9dee6; }
 .reunion-personne { font-weight: 600; }

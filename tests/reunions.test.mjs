@@ -118,3 +118,10 @@ test('resumeReponses compte présences, absences, sans réponse et convocations 
   assert.deepEqual(R.resumeReponses(reponses), { presences: 1, absences: 1, sansReponse: 2, nonLues: 1 });
   assert.deepEqual(R.resumeReponses(), { presences: 0, absences: 0, sansReponse: 0, nonLues: 0 });
 });
+
+test('libelleParticipants dit combien de personnes sont présentes sur combien de convoquées', () => {
+  assert.equal(R.libelleParticipants([]), 'Aucune personne convoquée');
+  assert.equal(R.libelleParticipants([{ reponse: null }]), '0 présent sur 1 convoqué');
+  assert.equal(R.libelleParticipants([{ reponse: true }, { reponse: false }, { reponse: null }]), '1 présent sur 3 convoqués');
+  assert.equal(R.libelleParticipants([{ reponse: true }, { reponse: true }]), '2 présents sur 2 convoqués');
+});

@@ -3213,6 +3213,23 @@ function formulaireReponse(x, aRepondu) {
     </form>`;
 }
 
+// Le directeur voit le nombre de participants d’un coup d’œil : une barre (présents, absents, sans réponse) et les chiffres en clair.
+function visuelParticipants(x) {
+  const reponses = x.reponses ?? [];
+  if (reponses.length === 0) return '';
+  const { presences, absences, sansReponse } = Reunions.resumeReponses(reponses);
+  return `
+    <div class="participants-visuel">
+      <p class="participants-chiffre">${esc(Reunions.libelleParticipants(reponses))}</p>
+      <div class="barre-participants" aria-hidden="true">
+        ${presences ? `<span class="part-presents" style="flex-grow:${presences}"></span>` : ''}
+        ${absences ? `<span class="part-absents" style="flex-grow:${absences}"></span>` : ''}
+        ${sansReponse ? `<span class="part-sans" style="flex-grow:${sansReponse}"></span>` : ''}
+      </div>
+      <p class="meta">${absences} absent${absences > 1 ? 's' : ''} · ${sansReponse} sans réponse</p>
+    </div>`;
+}
+
 // Une réunion : quand, objet, lieu, ordre du jour. Organisateur : le suivi et la suppression. Personne convoquée : sa réponse.
 const carteReunion = (x) => `
   <article class="carte reunion-carte">
@@ -3221,7 +3238,8 @@ const carteReunion = (x) => `
     ${x.lieu ? `<p class="meta">${esc(x.lieu)}</p>` : ''}
     ${x.ordre_du_jour ? `<ol class="ordre-du-jour">${Reunions.lignesOrdre(x.ordre_du_jour).map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
     ${x.est_organisateur
-      ? `${blocSuivi(x)}
+      ? `${visuelParticipants(x)}
+    ${blocSuivi(x)}
     <div class="actions marge"><button type="button" class="btn petit danger" data-action="supprimer-reunion" data-id="${esc(x.id)}">Supprimer la réunion</button></div>`
       : `<p class="convoques-liste">Convoqués : ${esc((x.convoques ?? []).join(', ') || 'personne')}</p>
     ${blocReponseReunion(x)}

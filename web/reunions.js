@@ -117,3 +117,11 @@ export function resumeReponses(reponses = []) {
     nonLues: reponses.filter((x) => !x.lu_le).length,
   };
 }
+
+// Le nombre de participants, en clair : « 3 présents sur 5 convoqués ». Sans personne convoquée, une phrase le dit.
+export function libelleParticipants(reponses = []) {
+  const total = reponses.length;
+  if (total === 0) return 'Aucune personne convoquée';
+  const { presences } = resumeReponses(reponses);
+  return `${presences} présent${presences > 1 ? 's' : ''} sur ${total} convoqué${total > 1 ? 's' : ''}`;
+}

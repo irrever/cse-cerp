@@ -240,23 +240,24 @@ details[open] > summary::after { transform: rotate(-135deg); }
   font-size: 13px; font-weight: 700; line-height: 22px; text-align: center;
 }
 .enveloppe[aria-pressed="true"] .compteur { background: var(--rouge); color: #fff; }
-/* « + Publier » du directeur : le « + » est à gauche du mot, dans le même bouton, sous Quitter. Le bouton reste sur une seule ligne. */
+/* Outils de l’en-tête, sous « Quitter » : une ligne par outil, sur une seule ligne de texte. Le « + » de l’administrateur est un carré, de la taille de l’enveloppe. */
 .entete-actions .outil-entete { white-space: nowrap; }
-.entete-actions .publier-choix { padding: 0 10px; }
-.plus-outil { margin-right: 4px; font-size: 20px; font-weight: 500; line-height: 1; }
-/* La fenêtre « Que voulez-vous faire ? » : publier, ou convoquer une réunion */
-.choix-publication {
+.entete-actions .plus-entete { width: 46px; padding: 0; font-size: 30px; font-weight: 500; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+/* Un élu éditeur qui est aussi directeur a deux outils, l’un sous l’autre : le texte de l’écran passe plus bas pour ne pas être recouvert. */
+.entete:has(.entete-droite > .outil-entete + .outil-entete) > small { margin-top: 74px; }
+/* La fenêtre « Que voulez-vous faire ? » du « + » de l’administrateur : une ligne par outil, puis Annuler */
+.fenetre-outils {
   width: min(calc(100vw - 32px), 340px); padding: 0; border: 0; border-radius: 16px;
   background: var(--blanc); color: var(--bleu); box-shadow: 0 12px 32px rgba(0, 0, 0, .25);
 }
-.choix-publication::backdrop { background: rgba(15, 30, 60, .45); }
-.choix-contenu { display: grid; gap: 10px; padding: 20px; }
-.choix-contenu h2 { margin: 0 0 4px; font-size: 19px; color: var(--bleu); }
-.choix-bouton {
+.fenetre-outils::backdrop { background: rgba(15, 30, 60, .45); }
+.fenetre-contenu { display: grid; gap: 10px; padding: 20px; }
+.fenetre-contenu h2 { margin: 0 0 4px; font-size: 19px; color: var(--bleu); }
+.fenetre-bouton {
   min-height: 52px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--bleu); color: #fff;
   font: inherit; font-size: 17px; font-weight: 600; cursor: pointer;
 }
-.choix-bouton.secondaire { background: var(--bleu-clair); color: var(--bleu); }
+.fenetre-bouton.secondaire { background: var(--bleu-clair); color: var(--bleu); }
 /* Avis : enveloppes du haut, à gauche (réponse reçue, boîte des personnes désignées). L’emplacement reste réservé sans enveloppe, pour que Salariés garde sa place. */
 #zone-enveloppes { display: flex; gap: 6px; min-height: 46px; }
 /* Messages : l’écran ouvert par l’enveloppe. Une ligne par sorte de message, avec son chiffre quand il y a du nouveau. */
@@ -717,6 +718,7 @@ details[open] > summary::after { transform: rotate(-135deg); }
 #app:has(#contenu[data-onglet="offres"]) .entete-actions .btn.petit { min-height: 36px; font-size: 14px; }
 #app:has(#contenu[data-onglet="offres"]) #zone-enveloppes { min-height: 36px; }
 #app:has(#contenu[data-onglet="offres"]) .enveloppe { width: 36px; height: 36px; }
+#app:has(#contenu[data-onglet="offres"]) .entete-actions .plus-entete { width: 36px; font-size: 22px; }
 
 /* Demandes reçues : l'en-tête ne reste pas collé en haut de l'écran sur cet onglet. Collé, il passait sur le nom du
    demandeur en faisant défiler et le coupait en deux. Ici, il défile avec la liste et revient en remontant. */

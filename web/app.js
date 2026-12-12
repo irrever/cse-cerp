@@ -1296,7 +1296,7 @@ async function rendre() {
     ${etat.api.mode === 'demo' ? '<div class="bandeau-demo no-print">Mode démonstration : données fictives</div>' : ''}
     <header class="entete no-print">
       <div class="entete-actions">
-        <div class="entete-gauche"><div id="zone-enveloppes">${enveloppes(avis)}</div>${outilGauche()}</div>
+        <div class="entete-gauche"><div id="zone-enveloppes">${enveloppes(avis)}</div></div>
         <div class="entete-droite"><button class="btn petit secondaire" data-action="deconnexion">Quitter</button>${outilDroite()}</div>
       </div>
       <img class="entete-logo" src="${esc(CONFIG.logo)}" alt="Logo de l’entreprise" width="576" height="288">
@@ -1660,7 +1660,7 @@ async function ouvrirOnglet(onglet) {
 
 // Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, Congés, puis Conseil CSE.
 // Les pastilles rouges comptent ce qui est nouveau : Congés à traiter, Info CSE les nouvelles, Conseil CSE les réponses.
-// Les messages, réunions comprises, sont dans l’enveloppe du haut, à gauche (enveloppes). Les outils (Salariés, Publier) sont en haut de l’écran (outilGauche, outilDroite).
+// Les messages, réunions comprises, sont dans l’enveloppe du haut, à gauche (enveloppes). Les outils sont sous « Quitter », à droite (outilDroite).
 function navigation(avis) {
   const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['conges', 'Congés'], ['questions', 'Conseil CSE']];
   const reponses = avis?.reponsesNouvelles ?? 0;
@@ -1691,20 +1691,22 @@ function boutonOnglet(id, libelle, nombre, accessible) {
   return `<button data-action="onglet" data-val="${id}" ${courant} aria-label="${esc(accessible)}"><span class="avec-pastille">${libelle}<span class="pastille-rouge" aria-hidden="true">${nombre}</span></span></button>`;
 }
 
-// Outils en haut de l’écran. À gauche, sous l’enveloppe : Salariés (administrateurs). À droite, sous « Quitter » : Publier
-// (élus éditeurs et administrateurs), avec un « + » à gauche pour un directeur (voir outilDroite).
-function outilGauche() {
-  return estAdmin() ? boutonOutil('membres', 'Salariés') : '';
-}
+// Chaque rôle a son outil : « Publier » pour un élu éditeur, « Réunion » pour un directeur (un élu éditeur directeur les a l’un sous l’autre).
+// L’administrateur n’a qu’un « + », qui ouvre une fenêtre avec tous ses outils (ouvrirOutilsPlus).
 function outilDroite() {
-  if (!estDirecteur()) return estEditeur() ? boutonOutil('publier', 'Publier') : '';
-  // Directeur qui édite : « + Publier » (le « + » à gauche du mot). Il demande s’il faut publier ou convoquer une réunion.
-  if (estEditeur()) {
-    const courant = etat.onglet === 'publier' ? ' aria-current="page"' : '';
-    return `<button class="btn petit secondaire outil-entete publier-choix" data-action="publier-choix" aria-haspopup="dialog" aria-label="Publier ou nouvelle réunion"${courant}><span class="plus-outil" aria-hidden="true">+</span>Publier</button>`;
-  }
-  // Directeur qui n’édite pas : « + Réunion », qui ouvre directement le formulaire.
-  return '<button class="btn petit secondaire outil-entete" data-action="reunion-nouvelle"><span class="plus-outil" aria-hidden="true">+</span>Réunion</button>';
+  if (estAdmin()) return boutonPlus();
+  const outils = [];
+  if (estEditeur()) outils.push(boutonOutil('publier', 'Publier'));
+  if (estDirecteur()) outils.push(boutonReunion());
+  return outils.join('');
+}
+function boutonPlus() {
+  const courant = ['publier', 'reunions', 'membres'].includes(etat.onglet) ? ' aria-current="page"' : '';
+  return `<button class="btn petit secondaire outil-entete plus-entete" data-action="outils-plus" aria-haspopup="dialog" aria-label="Autres outils" title="Autres outils"${courant}><span aria-hidden="true">+</span></button>`;
+}
+function boutonReunion() {
+  const courant = etat.onglet === 'reunions' ? ' aria-current="page"' : '';
+  return `<button class="btn petit secondaire outil-entete" data-action="reunion-nouvelle"${courant}>Réunion</button>`;
 }
 // Depuis n’importe quel écran : on ouvre l’onglet Réunions, puis le formulaire (s’il n’est pas déjà ouvert).
 async function ouvrirNouvelleReunion() {
@@ -1712,25 +1714,29 @@ async function ouvrirNouvelleReunion() {
   if (!reunionEtat().formulaire) await ouvrirFormulaireReunion(reunionEtat().jour || aujourdhuiIso());
   document.getElementById('reunions-formulaire')?.scrollIntoView({ block: 'start' });
 }
-// La fenêtre du « + Publier » : « Que voulez-vous faire ? ». Elle se ferme par un choix, par « Annuler », par Échap ou par un clic à côté.
-function ouvrirChoixPublication() {
-  document.querySelector('dialog.choix-publication')?.remove();
+// La fenêtre du « + » de l’administrateur : « Que voulez-vous faire ? », une ligne par outil du compte. Elle se ferme par un choix,
+// par « Annuler », par Échap ou par un clic à côté.
+function ouvrirOutilsPlus() {
+  document.querySelector('dialog.fenetre-outils')?.remove();
+  const outils = [];
+  if (estEditeur()) outils.push(['publier', 'Publier']);
+  if (estDirecteur()) outils.push(['reunion', 'Réunion']);
+  if (estAdmin()) outils.push(['membres', 'Salariés']);
   const fenetre = document.createElement('dialog');
-  fenetre.className = 'choix-publication';
-  fenetre.setAttribute('aria-labelledby', 'choix-publication-titre');
-  fenetre.innerHTML = `<div class="choix-contenu">
-      <h2 id="choix-publication-titre">Que voulez-vous faire ?</h2>
-      <button type="button" class="choix-bouton" data-action="choix-publication" data-val="publier">Publier</button>
-      <button type="button" class="choix-bouton" data-action="choix-publication" data-val="reunion">Réunion</button>
-      <button type="button" class="choix-bouton secondaire" data-action="choix-publication" data-val="annuler">Annuler</button>
+  fenetre.className = 'fenetre-outils';
+  fenetre.setAttribute('aria-labelledby', 'fenetre-outils-titre');
+  fenetre.innerHTML = `<div class="fenetre-contenu">
+      <h2 id="fenetre-outils-titre">Que voulez-vous faire ?</h2>
+      ${outils.map(([val, libelle]) => `<button type="button" class="fenetre-bouton" data-action="choix-outil" data-val="${val}">${libelle}</button>`).join('')}
+      <button type="button" class="fenetre-bouton secondaire" data-action="choix-outil" data-val="annuler">Annuler</button>
     </div>`;
   fenetre.addEventListener('close', () => fenetre.remove());
   fenetre.addEventListener('click', (ev) => { if (ev.target === fenetre) fenetre.close(); });
   document.body.append(fenetre);
   fenetre.showModal();
 }
-function fermerChoixPublication() {
-  document.querySelector('dialog.choix-publication')?.close();
+function fermerOutilsPlus() {
+  document.querySelector('dialog.fenetre-outils')?.close();
 }
 function boutonOutil(id, libelle) {
   const courant = etat.onglet === id ? ' aria-current="page"' : '';
@@ -4258,13 +4264,13 @@ document.addEventListener('click', async (ev) => {
       case 'reunion-nouvelle':
         await ouvrirNouvelleReunion();
         break;
-      case 'publier-choix':
-        ouvrirChoixPublication();
+      case 'outils-plus':
+        ouvrirOutilsPlus();
         break;
-      case 'choix-publication':
-        fermerChoixPublication();
+      case 'choix-outil':
+        fermerOutilsPlus();
         if (val === 'reunion') await ouvrirNouvelleReunion();
-        else if (val === 'publier') await ouvrirOnglet('publier');
+        else if (val && val !== 'annuler') await ouvrirOnglet(val);
         break;
       case 'reunion-retirer': {
         const personne = [...document.querySelectorAll('#reunions-formulaire input[name="participants"]')].find((c) => c.value === val);

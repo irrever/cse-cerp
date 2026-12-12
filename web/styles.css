@@ -465,14 +465,14 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .dispo-liste .dispo-jour { flex: 1 1 100%; font-weight: 600; }
 .dispo-liste select { width: auto; }
 
-/* Réunions (statut Directeur) : calendrier, formulaire et liste. Bleu, comme le reste de l’appli. */
+/* Réunions (statut Directeur) : calendrier, formulaire et liste. Bleu, comme le reste de l’appli ; le point des jours avec réunion est rouge. */
 .reunion-calendrier .cal-entete p { color: var(--bleu); }
 .reunion-calendrier .cal-jour { position: relative; }
+/* Point rouge, avec un liseré blanc : il reste lisible sur le jour choisi, qui est bleu. */
 .point-reunion {
-  position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; margin-left: -2.5px;
-  border-radius: 50%; background: var(--bleu);
+  position: absolute; left: 50%; bottom: 3px; width: 7px; height: 7px; margin-left: -3.5px;
+  border-radius: 50%; background: var(--rouge); box-shadow: 0 0 0 1.5px #fff;
 }
-.cal-jour[aria-pressed="true"] .point-reunion { background: #fff; }
 #reunions-formulaire { scroll-margin-top: 16px; }
 .reunion-formulaire { margin: 14px 0 0; padding: 16px; background: var(--blanc); border-radius: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
 .titre-formulaire { margin: 0; font-size: 18px; font-weight: 700; color: var(--bleu); }

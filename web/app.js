@@ -1315,7 +1315,7 @@ async function rendre() {
 // Ils sont relevés toutes les 60 secondes et au retour sur l'application. Seule leur zone est redessinée, pour ne pas
 // effacer une réponse en cours de rédaction.
 // Une seule enveloppe, en haut à gauche, pour tous les messages. Elle ouvre la liste des messages (vueMessages) ; son chiffre compte
-// ce qui est nouveau ou à traiter. Le « + » à côté ouvre une nouvelle réunion (statut Directeur). Seule cette zone est redessinée.
+// ce qui est nouveau ou à traiter. Seule cette zone est redessinée.
 function enveloppes(avis) {
   const boutons = [];
   if (avis) {
@@ -1325,7 +1325,6 @@ function enveloppes(avis) {
       boutons.push(boutonEnveloppe('messages', `Messages : ${lignes.map((ligne) => ligne.libelle).join(', ')}`, total, etat.onglet === 'messages'));
     }
   }
-  if (estDirecteur()) boutons.push(boutonNouvelleReunion());
   return boutons.join('');
 }
 
@@ -1384,11 +1383,6 @@ function vueMessages() {
         </li>`).join('')}
       </ul>
     </section>`;
-}
-
-// Le « + » de la nouvelle réunion : même taille que l’enveloppe, à côté d’elle.
-function boutonNouvelleReunion() {
-  return '<button class="enveloppe nouvelle-reunion" data-action="reunion-nouvelle" aria-label="Nouvelle réunion" title="Nouvelle réunion"><span aria-hidden="true">+</span></button>';
 }
 
 // Ce que dit l'enveloppe Réunions : ce qui est nouveau, ou seulement l'accès à la liste.
@@ -1698,12 +1692,45 @@ function boutonOnglet(id, libelle, nombre, accessible) {
 }
 
 // Outils en haut de l’écran. À gauche, sous l’enveloppe : Salariés (administrateurs). À droite, sous « Quitter » : Publier
-// (élus éditeurs et administrateurs), en bas à droite. Le « + » de la réunion est à gauche, à côté de l’enveloppe.
+// (élus éditeurs et administrateurs), avec un « + » à gauche pour un directeur (voir outilDroite).
 function outilGauche() {
   return estAdmin() ? boutonOutil('membres', 'Salariés') : '';
 }
 function outilDroite() {
-  return estEditeur() ? boutonOutil('publier', 'Publier') : '';
+  if (!estDirecteur()) return estEditeur() ? boutonOutil('publier', 'Publier') : '';
+  // Directeur qui édite : « + Publier » (le « + » à gauche du mot). Il demande s’il faut publier ou convoquer une réunion.
+  if (estEditeur()) {
+    const courant = etat.onglet === 'publier' ? ' aria-current="page"' : '';
+    return `<button class="btn petit secondaire outil-entete publier-choix" data-action="publier-choix" aria-haspopup="dialog" aria-label="Publier ou nouvelle réunion"${courant}><span class="plus-outil" aria-hidden="true">+</span>Publier</button>`;
+  }
+  // Directeur qui n’édite pas : « + Réunion », qui ouvre directement le formulaire.
+  return '<button class="btn petit secondaire outil-entete" data-action="reunion-nouvelle"><span class="plus-outil" aria-hidden="true">+</span>Réunion</button>';
+}
+// Depuis n’importe quel écran : on ouvre l’onglet Réunions, puis le formulaire (s’il n’est pas déjà ouvert).
+async function ouvrirNouvelleReunion() {
+  if (etat.onglet !== 'reunions') await ouvrirOnglet('reunions');
+  if (!reunionEtat().formulaire) await ouvrirFormulaireReunion(reunionEtat().jour || aujourdhuiIso());
+  document.getElementById('reunions-formulaire')?.scrollIntoView({ block: 'start' });
+}
+// La fenêtre du « + Publier » : « Que voulez-vous faire ? ». Elle se ferme par un choix, par « Annuler », par Échap ou par un clic à côté.
+function ouvrirChoixPublication() {
+  document.querySelector('dialog.choix-publication')?.remove();
+  const fenetre = document.createElement('dialog');
+  fenetre.className = 'choix-publication';
+  fenetre.setAttribute('aria-labelledby', 'choix-publication-titre');
+  fenetre.innerHTML = `<div class="choix-contenu">
+      <h2 id="choix-publication-titre">Que voulez-vous faire ?</h2>
+      <button type="button" class="choix-bouton" data-action="choix-publication" data-val="publier">Publier</button>
+      <button type="button" class="choix-bouton" data-action="choix-publication" data-val="reunion">Réunion</button>
+      <button type="button" class="choix-bouton secondaire" data-action="choix-publication" data-val="annuler">Annuler</button>
+    </div>`;
+  fenetre.addEventListener('close', () => fenetre.remove());
+  fenetre.addEventListener('click', (ev) => { if (ev.target === fenetre) fenetre.close(); });
+  document.body.append(fenetre);
+  fenetre.showModal();
+}
+function fermerChoixPublication() {
+  document.querySelector('dialog.choix-publication')?.close();
 }
 function boutonOutil(id, libelle) {
   const courant = etat.onglet === id ? ' aria-current="page"' : '';
@@ -4229,10 +4256,15 @@ document.addEventListener('click', async (ev) => {
         break;
       }
       case 'reunion-nouvelle':
-        // Depuis n’importe quel écran : on ouvre l’onglet Réunions, puis le formulaire (s’il n’est pas déjà ouvert).
-        if (etat.onglet !== 'reunions') await ouvrirOnglet('reunions');
-        if (!reunionEtat().formulaire) await ouvrirFormulaireReunion(reunionEtat().jour || aujourdhuiIso());
-        document.getElementById('reunions-formulaire')?.scrollIntoView({ block: 'start' });
+        await ouvrirNouvelleReunion();
+        break;
+      case 'publier-choix':
+        ouvrirChoixPublication();
+        break;
+      case 'choix-publication':
+        fermerChoixPublication();
+        if (val === 'reunion') await ouvrirNouvelleReunion();
+        else if (val === 'publier') await ouvrirOnglet('publier');
         break;
       case 'reunion-retirer': {
         const personne = [...document.querySelectorAll('#reunions-formulaire input[name="participants"]')].find((c) => c.value === val);

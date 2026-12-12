@@ -1,6 +1,6 @@
 // Service worker : met en cache la coque de l'application pour un affichage hors connexion.
 // Supabase et les autres domaines ne passent jamais par le cache.
-const VERSION = 'espace-cse-v1-91';
+const VERSION = 'espace-cse-v1-92';
 const FICHIERS = [
   './',
   './index.html',
@@ -20,7 +20,9 @@ const FICHIERS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
+  // Les fichiers de la nouvelle version sont téléchargés depuis le serveur, pas depuis la copie du navigateur.
+  const demandes = FICHIERS.map((f) => new Request(f, { cache: 'reload' }));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(demandes)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -34,8 +36,10 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // « no-cache » : à chaque chargement, le navigateur vérifie la version auprès du serveur. Sa copie n’est gardée
+  // que si le serveur confirme qu’elle est la bonne ; sinon une mise à jour resterait invisible pendant 10 minutes.
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((rep) => {
         if (rep.ok) {
           const copie = rep.clone();

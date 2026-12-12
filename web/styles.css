@@ -37,8 +37,6 @@ h1, h2 { line-height: 1.25; }
   border-bottom: 4px solid var(--logo-vert-clair);
 }
 .entete small { margin-top: 24px; font-size: 14px; color: var(--gris); }
-/* Salariés et Publier empilés sous l’enveloppe (administrateur) : la ligne du nom passe sous eux, au lieu d’être recouverte. */
-.entete:has(.entete-gauche .outil-entete + .outil-entete) small { margin-top: 80px; }
 .entete-logo { display: block; height: 72px; width: auto; }
 
 /* Texte lu par les lecteurs d'écran seulement, invisible à l'écran */
@@ -242,8 +240,24 @@ details[open] > summary::after { transform: rotate(-135deg); }
   font-size: 13px; font-weight: 700; line-height: 22px; text-align: center;
 }
 .enveloppe[aria-pressed="true"] .compteur { background: var(--rouge); color: #fff; }
+/* « + » de la nouvelle réunion : même taille et même couleur que l’enveloppe, à côté d’elle */
+.enveloppe.nouvelle-reunion span { font-size: 30px; font-weight: 500; line-height: 1; }
 /* Avis : enveloppes du haut, à gauche (réponse reçue, boîte des personnes désignées). L’emplacement reste réservé sans enveloppe, pour que Salariés garde sa place. */
 #zone-enveloppes { display: flex; gap: 6px; min-height: 46px; }
+/* Messages : l’écran ouvert par l’enveloppe. Une ligne par sorte de message, avec son chiffre quand il y a du nouveau. */
+.liste-messages { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.message-ligne {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px;
+  padding: 12px 14px; border: 1px solid #c3ccd8; border-radius: 12px; background: var(--blanc);
+  color: var(--bleu); font: inherit; text-align: left; cursor: pointer;
+}
+.message-texte { display: grid; gap: 2px; }
+.message-texte strong { font-size: 16px; }
+.message-texte small { font-size: 14px; color: var(--gris); }
+.compteur-message {
+  min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px; background: var(--rouge); color: #fff;
+  font-size: 13px; font-weight: 700; line-height: 26px; text-align: center;
+}
 /* Feuilles d’information : une page descend du haut de l’écran, reste le temps de la lire, puis remonte et disparaît.
    Les messages brefs et le volet des nouveautés (bleu, avec ses boutons) suivent le même mouvement. Seuls les boutons
    du volet répondent au toucher : le reste laisse passer le doigt. */

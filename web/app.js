@@ -1274,6 +1274,7 @@ const VUES = {
   membres: () => vueMembres(),
   questions: () => vueQuestions(),
   reception: () => vueReception(),
+  messages: () => vueMessages(),
 };
 
 async function rendre() {
@@ -1313,27 +1314,81 @@ async function rendre() {
 // Enveloppes du haut et volet : une réponse reçue (auteur), des questions nouvelles ou non traitées (personne désignée).
 // Ils sont relevés toutes les 60 secondes et au retour sur l'application. Seule leur zone est redessinée, pour ne pas
 // effacer une réponse en cours de rédaction.
+// Une seule enveloppe, en haut à gauche, pour tous les messages. Elle ouvre la liste des messages (vueMessages) ; son chiffre compte
+// ce qui est nouveau ou à traiter. Le « + » à côté ouvre une nouvelle réunion (statut Directeur). Seule cette zone est redessinée.
 function enveloppes(avis) {
-  if (!avis) return '';
   const boutons = [];
-  // La boîte des questions reçues reste là pour une personne désignée, avec le nombre de questions non traitées.
-  if (avis.designee) {
-    const n = avis.questionsNonTraitees;
-    const libelle = n ? `Demandes reçues : ${n} non traitée${n > 1 ? 's' : ''}` : 'Demandes reçues';
-    boutons.push(boutonEnveloppe('reception', libelle, n, etat.onglet === 'reception'));
+  if (avis) {
+    const lignes = lignesMessages(avis);
+    if (lignes.length) {
+      const total = lignes.reduce((somme, ligne) => somme + ligne.nombre, 0);
+      boutons.push(boutonEnveloppe('messages', `Messages : ${lignes.map((ligne) => ligne.libelle).join(', ')}`, total, etat.onglet === 'messages'));
+    }
   }
-  // L'enveloppe de l'auteur n'apparaît que lorsqu'une réponse est arrivée et n'a pas encore été lue.
+  if (estDirecteur()) boutons.push(boutonNouvelleReunion());
+  return boutons.join('');
+}
+
+// Les messages, une ligne par sorte. La boîte des demandes reçues reste là pour une personne désignée ; la ligne des réponses
+// n’apparaît que si une réponse est arrivée ; la ligne des réunions tant qu’une réunion est à venir. Le chiffre compte le nouveau.
+function lignesMessages(avis) {
+  const lignes = [];
+  if (avis.designee) {
+    const n = avis.questionsNonTraitees ?? 0;
+    lignes.push({
+      onglet: 'reception',
+      titre: 'Demandes reçues',
+      nombre: n,
+      libelle: n ? `Demandes reçues : ${n} non traitée${n > 1 ? 's' : ''}` : 'Demandes reçues',
+      detail: n ? `${n} non traitée${n > 1 ? 's' : ''}` : 'aucune à traiter',
+    });
+  }
   if (avis.reponsesNouvelles) {
     const n = avis.reponsesNouvelles;
-    boutons.push(boutonEnveloppe('questions', `Réponses à vos demandes : ${n} nouvelle${n > 1 ? 's' : ''}`, n));
+    lignes.push({
+      onglet: 'questions',
+      titre: 'Réponses à vos demandes',
+      nombre: n,
+      libelle: `Réponses à vos demandes : ${n} nouvelle${n > 1 ? 's' : ''}`,
+      detail: `${n} nouvelle${n > 1 ? 's' : ''}`,
+    });
   }
-  // Réunions : tant qu'une réunion est à venir, l'enveloppe donne accès à la liste. Un chiffre s'y ajoute pour une convocation
-  // non lue (personne convoquée) ou une réponse reçue (organisateur), et disparaît à l'ouverture de l'onglet.
   const reunions = (avis.reunionsNonLues ?? 0) + (avis.reunionsReponsesNouvelles ?? 0);
   if (reunions || avis.reunionsAVenir) {
-    boutons.push(boutonEnveloppe('reunions', libelleEnveloppeReunions(avis), reunions, etat.onglet === 'reunions'));
+    const libelle = libelleEnveloppeReunions(avis);
+    lignes.push({
+      onglet: 'reunions',
+      titre: 'Réunions',
+      nombre: reunions,
+      libelle,
+      detail: reunions ? libelle.replace('Réunions : ', '') : 'à venir',
+    });
   }
-  return boutons.join('');
+  return lignes;
+}
+
+// L’écran des messages, ouvert par l’enveloppe : une ligne par sorte de message, qui mène à l’écran concerné.
+function vueMessages() {
+  const lignes = avisCourant ? lignesMessages(avisCourant) : [];
+  if (!lignes.length) return '<section class="bloc"><h2>Messages</h2><p class="muet">Aucun message pour le moment.</p></section>';
+  return `
+    <section class="bloc">
+      <h2>Messages</h2>
+      <ul class="liste-messages">
+        ${lignes.map((l) => `
+        <li>
+          <button type="button" class="message-ligne" data-action="onglet" data-val="${l.onglet}">
+            <span class="message-texte"><strong>${esc(l.titre)}</strong><small>${esc(l.detail)}</small></span>
+            ${l.nombre ? `<span class="compteur-message" aria-hidden="true">${l.nombre}</span>` : ''}
+          </button>
+        </li>`).join('')}
+      </ul>
+    </section>`;
+}
+
+// Le « + » de la nouvelle réunion : même taille que l’enveloppe, à côté d’elle.
+function boutonNouvelleReunion() {
+  return '<button class="enveloppe nouvelle-reunion" data-action="reunion-nouvelle" aria-label="Nouvelle réunion" title="Nouvelle réunion"><span aria-hidden="true">+</span></button>';
 }
 
 // Ce que dit l'enveloppe Réunions : ce qui est nouveau, ou seulement l'accès à la liste.
@@ -1611,7 +1666,7 @@ async function ouvrirOnglet(onglet) {
 
 // Barre du bas, pour tout le monde : Actualité, Info CSE, Avantage CSE, Congés, puis Conseil CSE.
 // Les pastilles rouges comptent ce qui est nouveau : Congés à traiter, Info CSE les nouvelles, Conseil CSE les réponses.
-// Les Réunions se trouvent dans l'enveloppe du haut, à gauche (enveloppes). Les outils (Salariés, Publier, + Réunion) sont en haut de l'écran (outilGauche, outilDroite).
+// Les messages, réunions comprises, sont dans l’enveloppe du haut, à gauche (enveloppes). Les outils (Salariés, Publier) sont en haut de l’écran (outilGauche, outilDroite).
 function navigation(avis) {
   const liste = [['info', 'Actualité'], ['actus', 'Info CSE'], ['offres', 'Avantage CSE'], ['conges', 'Congés'], ['questions', 'Conseil CSE']];
   const reponses = avis?.reponsesNouvelles ?? 0;
@@ -1642,16 +1697,13 @@ function boutonOnglet(id, libelle, nombre, accessible) {
   return `<button data-action="onglet" data-val="${id}" ${courant} aria-label="${esc(accessible)}"><span class="avec-pastille">${libelle}<span class="pastille-rouge" aria-hidden="true">${nombre}</span></span></button>`;
 }
 
-// Outils en haut de l'écran. À gauche, sous l’enveloppe : Salariés (administrateurs), puis Publier (élus éditeurs et administrateurs).
-// À droite, sous « Quitter » : « + Réunion » pour la personne au statut Directeur. Ce statut n’ajoute que ce bouton-là.
+// Outils en haut de l’écran. À gauche, sous l’enveloppe : Salariés (administrateurs). À droite, sous « Quitter » : Publier
+// (élus éditeurs et administrateurs), en bas à droite. Le « + » de la réunion est à gauche, à côté de l’enveloppe.
 function outilGauche() {
-  return [
-    estAdmin() ? boutonOutil('membres', 'Salariés') : '',
-    estEditeur() ? boutonOutil('publier', 'Publier') : '',
-  ].join('');
+  return estAdmin() ? boutonOutil('membres', 'Salariés') : '';
 }
 function outilDroite() {
-  return estDirecteur() ? '<button class="btn petit secondaire outil-entete" data-action="reunion-nouvelle">+ Réunion</button>' : '';
+  return estEditeur() ? boutonOutil('publier', 'Publier') : '';
 }
 function boutonOutil(id, libelle) {
   const courant = etat.onglet === id ? ' aria-current="page"' : '';

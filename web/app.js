@@ -2083,9 +2083,9 @@ function cielDuZodiaque(signes) {
   </svg>`;
 }
 
-// Onglet « Info / météo » : météo de la région, actualités locales (trois articles d'un flux public), à la une (titres d'un flux d'information), horoscope (liens vers le site).
+// Onglet « Info / météo » : météo de la région, agenda et sport régional (deux liens vers des sites extérieurs), à la une (titres d'un flux d'information), horoscope (liens vers le site).
 function blocInfosDuJour() {
-  const { horoscope, actualites, actualitesLocales, siteLocal } = CONFIG;
+  const { horoscope, actualites, regional } = CONFIG;
   return `
   <section class="carte meteo" aria-labelledby="titre-meteo">
     <div class="meteo-entete"><h2 id="titre-meteo">Météo de la région</h2><span class="meta" id="meteo-maj"></span></div>
@@ -2093,11 +2093,13 @@ function blocInfosDuJour() {
     <div id="meteo-villes"><p class="muet">Chargement de la météo…</p></div>
     <p class="meta">Données : <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Un clic sur une ville ouvre sa page Météo-France.</p>
   </section>
-  <section class="carte actus-locales" aria-labelledby="titre-actus-locales">
-    <h2 id="titre-actus-locales">Actualités locales</h2>
-    <p class="meta">Trois derniers articles de ${esc(actualitesLocales.libelle)}, un site extérieur qui s’ouvre dans un nouvel onglet.</p>
-    <div id="actus-locales"><p class="muet">Chargement des articles…</p></div>
-    <a class="btn" href="${esc(siteLocal.lien)}" target="_blank" rel="noopener noreferrer">Ouvrir ${esc(siteLocal.libelle)}</a>
+  <section class="carte regional" aria-labelledby="titre-regional">
+    <h2 id="titre-regional">Agenda et sport de la région</h2>
+    <p class="meta">Deux sites extérieurs, qui s’ouvrent dans un nouvel onglet. Rien n’est copié dans l’appli.</p>
+    <div class="liens-regionaux">
+      <a class="btn" href="${esc(regional.agenda.lien)}" target="_blank" rel="noopener noreferrer">Agenda des événements sur ${esc(regional.agenda.libelle)}</a>
+      <a class="btn" href="${esc(regional.sport.lien)}" target="_blank" rel="noopener noreferrer">Sport sur ${esc(regional.sport.libelle)}</a>
+    </div>
   </section>
   <section class="carte actus-du-jour" aria-labelledby="titre-actus-du-jour">
     <h2 id="titre-actus-du-jour">À la une</h2>
@@ -2241,80 +2243,9 @@ function dessinerActus() {
   zone.querySelectorAll('img.actus-image').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
 }
 
-// Actualités locales (carte après la météo) : trois articles d'un flux public, avec leur image. Même principe qu'« À la une » :
-// une demande par heure au plus, les derniers articles restent sur l'appareil, et en cas d'échec on ne réessaie pas avant 30 minutes.
-const CLE_ACTUS_LOCALES = 'espace-cse-actus-locales';
-let actusLocales = null; // { quand, items: [{ titre, lien, image }] }
-let actusLocalesEchecLe = 0;
-let actusLocalesEnCours = null; // la demande en cours : deux passages rapprochés sur l'onglet n'en lancent pas deux
-// Démonstration : titres fictifs, sans photo réelle. Avec `?infos=reelles`, le flux réel est lu.
-const exempleActusLocales = () => [1, 2, 3].map((n) => ({
-  titre: `Article d’exemple ${n} : le titre apparaît ici`,
-  lien: 'https://example.org/article',
-  image: visuel('Photo non copiée', 'Exemple', ['#1f6fb2', '#7a3e9d', '#2e7d4f'][n - 1]),
-}));
-
-function lireActusLocales() {
-  if (actusLocales) return actusLocales;
-  try { actusLocales = JSON.parse(localStorage.getItem(CLE_ACTUS_LOCALES) ?? 'null'); } catch (_) { actusLocales = null; }
-  return actusLocales;
-}
-
-async function mettreAJourActusLocales() {
-  const actuelle = lireActusLocales();
-  const age = actuelle ? Date.now() - actuelle.quand : Infinity;
-  if (age > ACTUS_DELAI && Date.now() - actusLocalesEchecLe > METEO_ATTENTE_APRES_ECHEC) {
-    try {
-      const { flux, nombre } = CONFIG.actualitesLocales;
-      actusLocales = { quand: Date.now(), items: await chargerFlux(flux, nombre) };
-      actusLocalesEchecLe = 0;
-      try { localStorage.setItem(CLE_ACTUS_LOCALES, JSON.stringify(actusLocales)); } catch (_) { /* stockage indisponible : gardé en mémoire */ }
-    } catch (_) {
-      actusLocalesEchecLe = Date.now(); // hors connexion, ou flux indisponible
-    }
-  }
-}
-
-async function actualiserActusLocales() {
-  if (infosDExemple()) {
-    actusLocales = { quand: Date.now(), items: exempleActusLocales(), exemple: true };
-    dessinerActusLocales();
-    return;
-  }
-  if (!actusLocalesEnCours) actusLocalesEnCours = mettreAJourActusLocales().finally(() => { actusLocalesEnCours = null; });
-  await actusLocalesEnCours;
-  dessinerActusLocales();
-}
-
-function dessinerActusLocales() {
-  const zone = document.getElementById('actus-locales');
-  if (!zone) return;
-  const { libelle, lien } = CONFIG.actualitesLocales;
-  const donnees = lireActusLocales();
-  if (!donnees?.items?.length) {
-    zone.innerHTML = `<p class="meta">Articles indisponibles pour le moment. Les derniers articles sont sur <a href="${esc(lien)}" target="_blank" rel="noopener noreferrer">${esc(libelle)}</a>.</p>`;
-    return;
-  }
-  zone.innerHTML = `
-    <ul class="actus-liste">
-      ${donnees.items.map((a) => `
-      <li>
-        <a class="actus-ligne" href="${esc(a.lien)}" target="_blank" rel="noopener noreferrer">
-          ${a.image ? `<img class="actus-image" src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-          <strong class="actus-titre">${esc(a.titre)}</strong>
-          <span class="actus-lien">Lire l’article sur ${esc(libelle)}</span>
-        </a>
-      </li>`).join('')}
-    </ul>
-    ${donnees.exemple ? '<p class="meta">Articles fictifs pour la démonstration.</p>' : ''}`;
-  // Une photo qui ne charge pas disparaît ; le titre et le lien restent.
-  zone.querySelectorAll('img.actus-image').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
-}
-
 // Toute la partie « infos du jour » se met à jour ensemble : à l'ouverture de l'onglet, puis toutes les 10 minutes.
 function actualiserInfos() {
   actualiserActus();
-  actualiserActusLocales();
   actualiserMeteo();
 }
 

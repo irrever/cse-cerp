@@ -9,7 +9,7 @@ export const CONFIG = {
   // Clé publique des alertes sur le téléphone (VAPID). Vide : les alertes sont désactivées, le reste marche.
   // Elle est créée une fois par scripts/generer-cles-push.mjs, qui affiche la valeur à coller ici (sans la clé privée).
   vapidPublicKey: 'BDbFNNECDQ_OYT2JuB0WWyr3ZY9-OR0sOtypYIxzi_yJ-7Ir4sSt0IQebiARw2Oqg_4w6KR8-bdp8sfMR5rCFow',
-  // Onglet « Info / météo », dans cet ordre : météo, actualités locales, à la une, horoscope.
+  // Onglet « Info / météo », dans cet ordre : météo, agenda et sport régional, à la une, horoscope.
   // À la une : titres d'un flux RSS public, lu directement depuis le navigateur ; un clic ouvre l'article sur le site.
   actualites: {
     libelle: 'franceinfo',
@@ -17,17 +17,11 @@ export const CONFIG = {
     flux: 'https://www.franceinfo.fr/titres.rss',
     nombre: 3,
   },
-  // Actualités locales, juste après la météo : les trois derniers articles d'un flux RSS public de Dijon, avec leur image.
-  // Un clic ouvre l'article sur le site, dans un nouvel onglet. Le lien du bas renvoie au site d'information siteLocal.
-  actualitesLocales: {
-    libelle: 'Le Bonbon Dijon',
-    lien: 'https://lebonbon.fr/dijon/actu/',
-    flux: 'https://rss.lebonbon.fr/feeds/dijon',
-    nombre: 3,
-  },
-  siteLocal: {
-    libelle: 'Dijon Actualités',
-    lien: 'https://dijon-actualites.fr/',
+  // Agenda et sport régional, juste après la météo : deux liens vers des sites extérieurs, qui s'ouvrent dans un nouvel onglet.
+  // L'appli ne lit ni ne copie rien sur ces sites : leurs conditions d'utilisation réservent la collecte automatisée de leurs contenus à un accord écrit.
+  regional: {
+    agenda: { libelle: 'Jondi', lien: 'https://jondi.fr/evenements/mois/' },
+    sport: { libelle: 'Le Bien Public', lien: 'https://www.bienpublic.com/sport' },
   },
   // Force Ouvrière, en bas de l'onglet Actualités, après les actualités du CSE : trois articles (titre, lien, date, photo), dont le plus récent en tête et deux autres qui tournent, sont
   // relevés dans le fichier `donnees` par scripts/actualiser-force-ouvriere.py. Accord de Force Ouvrière pour utiliser

@@ -9,7 +9,7 @@ import * as Reunions from './reunions.js';
 // et Supabase (réel). Le reste de l'application ne change pas.
 
 const ROLES = { salarie: 'Salarié', editeur: 'Élu éditeur', admin: 'Administrateur' };
-// Statut du personnel : la fonction exercée dans l’entreprise. La personne le choisit à la création de son compte (sauf « Directeur », attribué par un administrateur),
+// Statut du personnel : la fonction exercée dans l’entreprise. La personne le choisit à la création de son compte (sauf « Directeur » et « Responsable d’exploitation », attribués par un administrateur),
 // un administrateur peut le modifier dans « Salariés ». Même liste que supabase/functions/_shared/statuts.ts.
 const STATUTS = {
   chauffeur_livreur: 'Chauffeur-livreur',
@@ -26,10 +26,20 @@ const STATUTS = {
 };
 const estStatut = (v) => Object.prototype.hasOwnProperty.call(STATUTS, v);
 // Statuts attribués par un administrateur seulement, car ils donnent des droits : l’inscription ne les propose pas.
-const STATUTS_ATTRIBUES_PAR_ADMIN = ['directeur'];
+const STATUTS_ATTRIBUES_PAR_ADMIN = ['directeur', 'responsable_exploitation'];
+// Statuts qu’une seule personne peut détenir : une fois attribués, ils sont grisés dans les fiches des autres.
+const STATUTS_UNIQUES = ['directeur', 'responsable_exploitation'];
+// Statuts uniques détenus par une autre personne que « membre » : statut → « Nom Prénom » du détenteur.
+const statutsPrisPar = (membre, membres) => new Map(membres
+  .filter((x) => x.id !== membre.id && STATUTS_UNIQUES.includes(x.statut_personnel))
+  .map((x) => [x.statut_personnel, `${x.nom} ${x.prenom}`]));
 // Options du menu « Statut ». « premiere » ajoute une ligne vide en tête (« Non renseigné » dans la liste).
-const optionsStatuts = (valeur = '', premiere = null, exclus = []) => (premiere === null ? '' : `<option value="" ${valeur ? '' : 'selected'}>${esc(premiere)}</option>`)
-  + Object.entries(STATUTS).filter(([v]) => !exclus.includes(v)).map(([v, l]) => `<option value="${v}" ${valeur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+// « pris » (voir statutsPrisPar) grise les statuts déjà attribués à une autre personne, en indiquant laquelle.
+const optionsStatuts = (valeur = '', premiere = null, exclus = [], pris = new Map()) => (premiere === null ? '' : `<option value="" ${valeur ? '' : 'selected'}>${esc(premiere)}</option>`)
+  + Object.entries(STATUTS).filter(([v]) => !exclus.includes(v)).map(([v, l]) => {
+    const detenteur = pris.get(v);
+    return `<option value="${v}" ${valeur === v ? 'selected' : ''} ${detenteur ? 'disabled' : ''}>${esc(l)}${detenteur ? ` (attribué à ${esc(detenteur)})` : ''}</option>`;
+  }).join('');
 const SUJETS = { droit_travail: 'Droit du travail', fiche_paie: 'Fiche de paie', autre: 'Autre sujet' };
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ECHEC_CONNEXION = 'Nom, prénom ou code incorrect.';
@@ -523,6 +533,11 @@ function apiDemo() {
       const d = lireDemo();
       exigerAdmin(d);
       if (statut && !estStatut(statut)) throw new Error('Statut inconnu.');
+      // Comme le serveur : un statut unique ne va pas à une deuxième personne.
+      if (statut && STATUTS_UNIQUES.includes(statut)) {
+        const detenteur = d.membres.find((x) => x.id !== id && x.statut_personnel === statut);
+        if (detenteur) throw new Error(`Ce statut est déjà attribué à ${detenteur.nom} ${detenteur.prenom}.`);
+      }
       trouver(d, id).statut_personnel = statut || null;
       ecrireDemo(d);
     },
@@ -2948,7 +2963,7 @@ function ligneDePersonne(m) {
           <select data-change="role" data-id="${esc(m.id)}" ${soi ? 'disabled' : ''}>${roles}</select>
         </label>
         <label class="champ-ligne">Statut
-          <select data-change="statut" data-id="${esc(m.id)}">${optionsStatuts(m.statut_personnel, 'Non renseigné')}</select>
+          <select data-change="statut" data-id="${esc(m.id)}">${optionsStatuts(m.statut_personnel, 'Non renseigné', [], statutsPrisPar(m, etat.membres))}</select>
         </label>
         <label class="case-ligne">
           <input type="checkbox" data-change="destinataire" data-id="${esc(m.id)}" ${m.destinataire ? 'checked' : ''} ${m.inscrit ? '' : 'disabled'}>

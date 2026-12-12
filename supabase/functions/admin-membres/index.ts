@@ -2,7 +2,7 @@
 // La clé « service_role » n'est utilisée que côté serveur : elle n'est jamais envoyée au navigateur.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { identifiantDe } from '../_shared/identifiant.ts';
-import { STATUTS } from '../_shared/statuts.ts';
+import { STATUTS, STATUTS_UNIQUES } from '../_shared/statuts.ts';
 
 const ROLES = ['salarie', 'editeur', 'admin'];
 const MAX_PAR_ENVOI = 100;
@@ -195,6 +195,19 @@ Deno.serve(async (req: Request) => {
         if (!p) return reponse({ erreur: 'Personne introuvable.' }, 404);
         const statut = corps.statut ? String(corps.statut) : null;
         if (statut && !STATUTS.includes(statut)) return reponse({ erreur: 'Statut inconnu.' }, 400);
+        if (statut && STATUTS_UNIQUES.includes(statut)) {
+          // Un statut unique ne va pas à une deuxième personne : on nomme celle qui le détient déjà.
+          const { data: autres, error: erreurAutres } = await admin
+            .from('membres')
+            .select('prenom, nom')
+            .eq('statut_personnel', statut)
+            .neq('id', p.id)
+            .limit(1);
+          if (erreurAutres) throw new Error(erreurAutres.message);
+          if (autres && autres.length > 0) {
+            return reponse({ erreur: `Ce statut est déjà attribué à ${autres[0].nom} ${autres[0].prenom}.` }, 409);
+          }
+        }
         const { error } = await admin.from('membres').update({ statut_personnel: statut }).eq('id', p.id);
         if (error) throw new Error(error.message);
         return reponse({ ok: true });

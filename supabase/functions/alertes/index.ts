@@ -1,6 +1,7 @@
-// Espace CSE : alertes sur le téléphone (Web Push) : congés, Conseil CSE et articles d’Info CSE.
+// Espace CSE : alertes sur le téléphone (Web Push) : congés, Conseil CSE, articles d’Info CSE et réunions.
 // L’application les appelle après une demande de congé, une réponse, la fermeture d’une période annoncée au personnel,
-// une question ou une réponse au Conseil CSE, la publication d’un article, ou une réunion organisée par le directeur.
+// une question ou une réponse au Conseil CSE, la publication d’un article, une réunion organisée par le directeur,
+// ou une réponse à une réunion (la personne convoquée prévient le directeur).
 // Le texte des alertes est générique : aucun nom ni aucune date ne sort vers les services de notification.
 // Chaque alerte ne part qu’une fois : le drapeau (alerte_…_le) est posé avant l’envoi, en une seule écriture.
 // Les clés VAPID privées et la clé « service_role » ne sont lues que côté serveur.
@@ -26,9 +27,10 @@ const lire = (resultat: { data: any; error: { message: string } | null }): any =
   return resultat.data;
 };
 
-const EVENEMENTS = ['demande', 'reponse', 'fermeture', 'demande_conseil', 'reponse_conseil', 'article', 'reunion'];
+const EVENEMENTS = ['demande', 'reponse', 'fermeture', 'demande_conseil', 'reponse_conseil', 'article', 'reunion', 'reponse_reunion'];
 const TEXTES: Record<string, string> = {
   reunion: 'Une réunion vous concerne. Ouvrez l’appli pour voir la date et répondre.',
+  reponse_reunion: 'Une personne convoquée a répondu à votre réunion. Ouvrez l’appli pour voir le suivi.',
   demande: 'Une demande de congé est à valider.',
   reponse: 'Une de vos demandes de congé a reçu une réponse.',
   fermeture: 'Des dates sont fermées aux congés. Ouvrez l’appli pour voir lesquelles.',
@@ -229,6 +231,20 @@ Deno.serve(async (req: Request) => {
           if (erreurActives) throw new Error(erreurActives.message);
           envoyees = await envoyerA((actives ?? []).map((m) => m.id), TEXTES.reunion, LIEN_REUNIONS);
         }
+      }
+    } else if (evenement === 'reponse_reunion') {
+      // La personne convoquée qui vient de répondre le signale, une fois par réponse, à la personne qui organise (sauf elle).
+      // La base réserve l’alerte en une seule écriture (migration 0020) : une même réponse ne part jamais deux fois.
+      const { data: organisateur, error } = await admin.rpc('reserver_alerte_reponse_reunion', {
+        p_reunion: id,
+        p_membre: moi.id,
+      });
+      if (error) throw new Error(error.message);
+      if (organisateur && organisateur !== moi.id) {
+        const { data: actif, error: erreurActif } = await admin
+          .from('membres').select('id').eq('id', organisateur).eq('actif', true).maybeSingle();
+        if (erreurActif) throw new Error(erreurActif.message);
+        if (actif) envoyees = await envoyerA([actif.id], TEXTES.reponse_reunion, LIEN_REUNIONS);
       }
     } else if (evenement === 'fermeture') {
       // Fermeture annoncée : seule la personne qui l’a créée la signale, une fois, à tout le personnel sauf elle.

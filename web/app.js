@@ -3318,6 +3318,8 @@ async function creerReunionDepuisFormulaire(fd) {
 async function repondreReunionDepuisFormulaire(fd, id) {
   const reponse = Reunions.composerReponse({ presence: fd.get('presence'), motif: fd.get('motif') });
   await etat.api.repondreReunion(id, reponse.presence, reponse.motif);
+  // Le directeur est prévenu sur son téléphone, sans attendre (la base n’envoie qu’une alerte par réponse).
+  void alerterSansBloquer('reponse_reunion', id);
   reunionEtat().reponseOuverte = null;
   flash(reponse.presence ? 'Votre présence est confirmée.' : 'Votre absence est enregistrée, avec son motif.');
   await afficherOnglet();

@@ -58,6 +58,7 @@ export const CONFIG = {
       { nom: 'Chaumont', latitude: 48.110, longitude: 5.139, lien: 'https://meteofrance.com/previsions-meteo-france/chaumont/52000' },
       { nom: 'Dole', latitude: 47.092, longitude: 5.489, lien: 'https://meteofrance.com/previsions-meteo-france/dole/39100' },
       { nom: 'Châtillon-sur-Seine', latitude: 47.862, longitude: 4.569, lien: 'https://meteofrance.com/previsions-meteo-france/chatillon-sur-seine/21400' },
+      { nom: 'Gray', latitude: 47.446, longitude: 5.592, lien: 'https://meteofrance.com/previsions-meteo-france/gray/70100' },
     ],
   },
   // Horoscope : horoscope.fr ne publie pas de flux. L'application ne montre que des liens vers les pages du jour,

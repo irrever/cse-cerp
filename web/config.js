@@ -38,6 +38,15 @@ export const CONFIG = {
   siteOffres: {
     libelle: 'Culture', // nom affiché au-dessus de la boutique (nom complet du partenaire : Accès Culture)
     lien: 'https://acces-culture.fr/boutique',
+    // Bandeau affiché en haut de l’onglet Avantage CSE, au-dessus de la boutique. « J’ai compris » le retire sur cet appareil ;
+    // changer « version » le fait réapparaître une fois, sur chaque appareil.
+    information: {
+      version: '1',
+      titre: 'Le prix affiché n’est pas celui que vous paierez',
+      texte: [
+        'Les prix affichés sur la boutique ne tiennent pas compte de l’avantage CSE. Rapprochez-vous de votre CSE.',
+      ],
+    },
   },
   // Météo : coordonnées des villes (Open-Meteo) et page Météo-France de chacune.
   meteo: {

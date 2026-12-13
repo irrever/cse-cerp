@@ -313,6 +313,18 @@ details[open] > summary::after { transform: rotate(-135deg); }
 }
 .volet-fermer svg { display: block; }
 
+/* Bandeau « prix affiché » de l’onglet Avantage CSE : même mouvement que le volet des nouveautés, sans bloquer le reste de l’écran. */
+.feuille-avantage {
+  display: flex; align-items: flex-start; gap: 10px; padding: 14px 10px 14px 16px;
+  background: var(--bleu); color: #fff; pointer-events: none;
+}
+.feuille-avantage .avantage-texte { flex: 1; min-width: 0; }
+.feuille-avantage h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.25; color: #fff; }
+.feuille-avantage p { margin: 0 0 8px; font-size: 15px; line-height: 1.4; }
+.feuille-avantage .avantage-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.feuille-avantage button { pointer-events: auto; }
+.feuille-avantage .btn { background: #fff; color: var(--bleu); min-height: 44px; padding: 0 18px; }
+
 /* Fenêtre d’installation : feuille qui monte du bas de l’écran (installation.js), au-dessus de tout le reste */
 .installation { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
 .installation-fond { position: absolute; inset: 0; background: rgba(10, 34, 68, .45); animation: installation-fondu .2s ease-out; }

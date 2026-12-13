@@ -1295,11 +1295,12 @@ const VUES = {
 async function rendre() {
   if (!etat.membre) {
     reinitialiserVolet();
+    majFeuilleAvantage();
     app.innerHTML = etat.ecran === 'inscription' ? vueInscription() : vueConnexion();
     return;
   }
   if (etat.affiche && !estAdmin()) etat.affiche = false;
-  if (etat.affiche) { fermerVolet(); app.innerHTML = vueAffiche(); return; }
+  if (etat.affiche) { fermerVolet(); majFeuilleAvantage(); app.innerHTML = vueAffiche(); return; }
   if ((etat.onglet === 'publier' && !estEditeur()) || (etat.onglet === 'membres' && !estAdmin())) {
     etat.onglet = 'actus';
   }
@@ -1321,6 +1322,7 @@ async function rendre() {
     <main class="contenu" id="contenu"></main>
     <nav class="onglets no-print"><div id="zone-onglets">${navigation(avis)}</div></nav>`;
   majVolet(avis);
+  majFeuilleAvantage();
   await afficherOnglet();
   rafraichirActus(); // la pastille d'Actualités, aussi quand l'écran montre un autre onglet
 }
@@ -2344,6 +2346,35 @@ const blocSiteOffres = (pleinePage) => {
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
   </section>`;
 };
+
+// Bandeau « prix affiché » de l’onglet Avantage CSE : il descend en haut de l’écran, comme le volet des nouveautés, sans bloquer le
+// reste de l’écran. Il revient à chaque ouverture de l’onglet, jusqu’à « J’ai compris » (retenu sur cet appareil, pour cette version
+// du texte). La croix ne le referme que pour la visite en cours. Appelé par rendre() : il suit tous les changements d’écran.
+let voletAvantageFerme = false;
+const CLE_AVANTAGE_PRIX = 'espace-cse-avantage-prix-lu';
+function majFeuilleAvantage() {
+  const zone = document.getElementById('zone-volet');
+  if (!zone) return;
+  if (etat.onglet !== 'offres') voletAvantageFerme = false;
+  const info = CONFIG.siteOffres?.information;
+  let lu = null;
+  try { lu = localStorage.getItem(CLE_AVANTAGE_PRIX); } catch (_) { lu = null; }
+  const doit = Boolean(info) && etat.onglet === 'offres' && !voletAvantageFerme && Boolean(etat.membre) && !etat.affiche && lu !== String(info?.version);
+  const affiche = zone.querySelector('.feuille-avantage:not(.sort)'); // un bandeau qui remonte déjà n’est plus compté
+  if (doit && affiche) return; // déjà à l’écran : pas de nouvelle animation
+  if (!doit) { if (affiche) retirerFeuille(affiche); return; } // il remonte, comme les autres volets
+  zone.insertAdjacentHTML('afterbegin', `
+  <section class="feuille feuille-avantage" role="region" aria-labelledby="titre-avantage-prix">
+    <div class="avantage-texte">
+      <h2 id="titre-avantage-prix">${esc(info.titre)}</h2>
+      ${info.texte.map((paragraphe) => `<p>${esc(paragraphe)}</p>`).join('')}
+      <div class="avantage-actions"><button class="btn" type="button" data-action="avantage-compris">J’ai compris</button></div>
+    </div>
+    <button class="volet-fermer" type="button" data-action="avantage-fermer" aria-label="Fermer l’information">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+  </section>`);
+}
 
 async function vueOffres() {
   const items = await etat.api.lister('offres');
@@ -3949,6 +3980,15 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'onglet':
         await ouvrirOnglet(val);
+        break;
+      case 'avantage-compris':
+        voletAvantageFerme = true; // fermé pour cette visite, même si le navigateur ne retient pas le choix
+        try { localStorage.setItem(CLE_AVANTAGE_PRIX, String(CONFIG.siteOffres.information.version)); } catch (_) { /* stockage indisponible : le bandeau reviendra à la prochaine ouverture */ }
+        majFeuilleAvantage();
+        break;
+      case 'avantage-fermer':
+        voletAvantageFerme = true;
+        majFeuilleAvantage();
         break;
       case 'fermer-volet':
         fermerVolet();

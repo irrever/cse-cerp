@@ -588,6 +588,7 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .conge-statut.acceptee { background: var(--vert-clair); color: var(--vert); }
 .conge-statut.refusee { background: var(--rouge-clair); color: var(--rouge); }
 .conge-reponse { padding: 10px 12px; border-radius: 10px; background: var(--violet-clair); }
+.conge-webplace { display: grid; justify-items: start; gap: 6px; margin-top: 12px; }
 .conge-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .conge-actions .btn { flex: 1 1 140px; }
 .conge-types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

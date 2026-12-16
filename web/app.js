@@ -3604,6 +3604,12 @@ const carteConge = (c) => {
       <div class="conge-reponse">
         <p class="meta">Réponse de ${esc(c.repondant ?? 'la personne désignée')}, le ${esc(dateHeure(c.decide_le))}${c.vue_par_demandeur ? '' : '<span class="nouveau">Nouveau</span>'}</p>
         ${c.reponse ? `<p>${paragraphe(c.reponse)}</p>` : ''}
+        ${c.statut === 'accepte' && CONFIG.conges?.webplace ? `
+        <div class="conge-webplace">
+          <p class="meta">Il faut valider vos congés dans Webplace.</p>
+          <a class="btn" href="${esc(CONFIG.conges.webplace)}" target="_blank" rel="noopener noreferrer">Ouvrir webplace</a>
+          <p class="meta">Ouvre Webplace dans un nouvel onglet.</p>
+        </div>` : ''}
       </div>` : ''}
       ${c.statut === 'en_attente' ? `<button class="btn petit danger" data-action="conge-annuler" data-id="${c.id}">Annuler la demande</button>` : ''}
       ${c.statut === 'annule' ? `<button class="btn petit danger" data-action="conge-supprimer" data-id="${c.id}">Supprimer</button>` : ''}

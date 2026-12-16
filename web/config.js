@@ -82,4 +82,9 @@ export const CONFIG = {
       { nom: 'Poissons', symbole: '♓︎', debut: '19 févr.', fin: '20 mars', lien: 'https://www.horoscope.fr/horoscopes/aujourdhui/poissons' },
     ],
   },
+  // Congés : quand une demande est acceptée, le salarié voit sous la réponse un bouton « Ouvrir webplace » (la page RH),
+  // qui s’ouvre dans un nouvel onglet. Adresse publique, lisible dans le code publié comme le reste de cette configuration.
+  conges: {
+    webplace: 'https://cerp-rhpi.cegid.com/webplace/rhpi_crm.jsp',
+  },
 };

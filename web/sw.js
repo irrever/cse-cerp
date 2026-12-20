@@ -1,6 +1,6 @@
 // Service worker : met en cache la coque de l'application pour un affichage hors connexion.
 // Supabase et les autres domaines ne passent jamais par le cache.
-const VERSION = 'espace-cse-v1-95';
+const VERSION = 'espace-cse-v1-96';
 const FICHIERS = [
   './',
   './index.html',
@@ -36,10 +36,10 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  // « no-cache » : à chaque chargement, le navigateur vérifie la version auprès du serveur. Sa copie n’est gardée
-  // que si le serveur confirme qu’elle est la bonne ; sinon une mise à jour resterait invisible pendant 10 minutes.
+  // Cache du navigateur : une copie récente (moins de 10 minutes) s’ouvre tout de suite, sans attendre le serveur.
+  // Une mise en ligne peut donc mettre jusqu’à 10 minutes à apparaître.
   e.respondWith(
-    fetch(e.request, { cache: 'no-cache' })
+    fetch(e.request)
       .then((rep) => {
         if (rep.ok) {
           const copie = rep.clone();

@@ -69,6 +69,8 @@ h1, h2 { line-height: 1.25; }
   box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
 }
 .carte img { display: block; width: 100%; height: auto; border-radius: 10px; margin-bottom: 12px; }
+/* Photo pas encore chargée : sa place reste grise, pour que le texte ne saute pas quand la photo arrive (classe « prete », app.js). */
+.carte img.carte-photo:not(.prete) { min-height: 160px; background: #d5deea; }
 .carte h2 { margin: 4px 0 6px; font-size: 18px; }
 .carte p { margin: 6px 0; }
 

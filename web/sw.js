@@ -1,6 +1,11 @@
 // Service worker : met en cache la coque de l'application pour un affichage hors connexion.
-// Supabase et les autres domaines ne passent jamais par le cache.
-const VERSION = 'espace-cse-v1-96';
+// Supabase et les autres domaines ne passent pas par le cache, sauf les photos des articles et des offres (voir reponsePhoto).
+const VERSION = 'espace-cse-v1-97';
+// Les photos gardées sur l’appareil sont rangées sous leur chemin, sans le jeton du lien signé (il change à chaque ouverture).
+// Elles sont effacées à la déconnexion (effacerPhotos, dans app.js).
+const PHOTOS = 'espace-cse-photos';
+const PHOTOS_MAX = 100;
+const CHEMIN_PHOTOS = '/storage/v1/object/sign/medias/';
 const FICHIERS = [
   './',
   './index.html',
@@ -28,14 +33,19 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((cles) => Promise.all(cles.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((cles) => Promise.all(cles.filter((k) => k !== VERSION && k !== PHOTOS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (e.request.method !== 'GET') return;
+  if (url.origin !== self.location.origin) {
+    // Photo d’un article ou d’une offre (bucket « medias » de Supabase) : elle passe par son cache à part, voir reponsePhoto.
+    if (e.request.destination === 'image' && url.pathname.startsWith(CHEMIN_PHOTOS)) e.respondWith(reponsePhoto(e.request, url));
+    return;
+  }
   // Cache du navigateur : une copie récente (moins de 10 minutes) s’ouvre tout de suite, sans attendre le serveur.
   // Une mise en ligne peut donc mettre jusqu’à 10 minutes à apparaître.
   e.respondWith(
@@ -50,6 +60,34 @@ self.addEventListener('fetch', (e) => {
       .catch(() => caches.match(e.request)),
   );
 });
+
+// Une photo déjà reçue sert tout de suite, sans téléchargement. Sinon elle est demandée en mode « cors » (Supabase l’autorise) :
+// reçue entière, elle est gardée, puis rendue à l’image. Si le serveur ne le permet pas, l’image s’affiche quand même, sans être gardée.
+async function reponsePhoto(requete, url) {
+  const cle = url.origin + url.pathname; // sans le jeton, qui change à chaque ouverture de l’appli
+  try {
+    const cache = await caches.open(PHOTOS);
+    const gardee = await cache.match(cle);
+    if (gardee) return gardee;
+    const rep = await fetch(requete.url, { mode: 'cors', credentials: 'omit' });
+    if (!rep.ok) return new Response(null, { status: rep.status }); // l’image affiche son erreur, puis la page réessaie
+    // La photo est reçue entière, gardée, puis rendue à l’image comme une réponse ordinaire (acceptée par tous les navigateurs).
+    const contenu = await rep.blob();
+    const entete = { 'content-type': rep.headers.get('content-type') || 'image/jpeg' };
+    garderPhoto(cache, cle, new Response(contenu, { headers: entete }));
+    return new Response(contenu, { headers: entete });
+  } catch (_) {
+    return fetch(requete);
+  }
+}
+
+// Une photo de plus est gardée ; au-delà de PHOTOS_MAX, la plus ancienne est retirée.
+function garderPhoto(cache, cle, copie) {
+  cache.put(cle, copie)
+    .then(() => cache.keys())
+    .then((cles) => Promise.all(cles.slice(0, Math.max(0, cles.length - PHOTOS_MAX)).map((c) => cache.delete(c))))
+    .catch(() => {});
+}
 
 // Alerte sur le téléphone (voir la fonction « alertes » de Supabase) : elle s’affiche même appli fermée.
 // Le texte est générique : aucun nom, aucune date.

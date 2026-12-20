@@ -1775,20 +1775,34 @@ function reessayerPhotos(zone) {
   zone.querySelectorAll('[data-chemin]').forEach((el) => {
     const attribut = el.tagName === 'IMG' ? 'src' : 'href';
     let essais = 0;
+    // frais : une adresse neuve est demandée (après une erreur) ; sinon l'adresse déjà obtenue est reprise.
+    const demander = async (frais) => {
+      if (!el.isConnected) return;
+      let lien = '';
+      try {
+        lien = el.hasAttribute('data-piece')
+          ? await etat.api.urlPiece(el.dataset.chemin, frais)
+          : await etat.api.urlMedia(el.dataset.chemin, frais);
+      } catch (_) { /* pas d'adresse : on réessaie plus bas */ }
+      if (lien) el.setAttribute(attribut, lien);
+      else relancer();
+    };
     const relancer = () => {
       if (essais >= DELAIS_PHOTO.length) return;
-      setTimeout(async () => {
-        if (!el.isConnected) return;
-        const lien = el.hasAttribute('data-piece')
-          ? await etat.api.urlPiece(el.dataset.chemin, true)
-          : await etat.api.urlMedia(el.dataset.chemin, true);
-        if (lien) el.setAttribute(attribut, lien);
-        else relancer();
-      }, DELAIS_PHOTO[essais++]);
+      setTimeout(() => demander(true), DELAIS_PHOTO[essais++]);
     };
-    if (!el.getAttribute(attribut)) relancer();
-    if (el.tagName === 'IMG') el.addEventListener('error', relancer);
+    // Sans adresse à l'affichage, la première demande part tout de suite : le texte de la fiche est déjà là.
+    if (!el.getAttribute(attribut)) demander(false);
+    if (el.tagName === 'IMG') {
+      el.addEventListener('error', relancer);
+      el.addEventListener('load', () => el.classList.add('prete'), { once: true }); // la place grise disparaît (styles.css)
+    }
   });
+}
+
+// Les photos gardées sur l’appareil par le service worker (cache « espace-cse-photos », voir sw.js) sont effacées à la déconnexion.
+async function effacerPhotos() {
+  try { await caches.delete('espace-cse-photos'); } catch (_) { /* pas de cache disponible : rien à effacer */ }
 }
 
 async function afficherOnglet() {
@@ -2256,7 +2270,7 @@ async function vueActus() {
   // La liste montrée est vue sur cet appareil : le repère avance, et la pastille s'éteint.
   ecrireVuActus(plusRecenteActu(items));
   etat.actusNouvelles = 0;
-  const liste = items.length ? await listeActus(items) : '<p class="muet">Aucune actualité pour le moment.</p>';
+  const liste = items.length ? listeActus(items) : '<p class="muet">Aucune actualité pour le moment.</p>';
   // Le bandeau des alertes vient en tête : c'est le premier écran que chacun voit en ouvrant l'appli.
   return bandeau + liste + bloc;
 }
@@ -2305,26 +2319,26 @@ function vueInfo() {
 const estPhoto = (chemin) => /\/\d{4}\/[a-z0-9]{20}\.jpg$/.test(chemin) || /^data:image\/(jpeg|svg\+xml)/.test(chemin);
 
 // Photo d'un article : elle s'affiche en haut de la carte. Sans adresse encore obtenue, l'image garde sa place :
-// reessayerPhotos la demande à nouveau.
-const imageActu = (a, url) => `<img class="carte-photo" data-chemin="${esc(a.media_path)}"${url ? ` src="${esc(url)}"` : ''} alt="">`;
+// reessayerPhotos la demande juste après l’affichage, pour que le texte n’attende pas la photo.
+const imageActu = (a) => `<img class="carte-photo" data-chemin="${esc(a.media_path)}" alt="">`;
 
 // Autre fichier d'un article : un bouton en bas de la carte. Il ouvre un PDF dans un nouvel onglet, ou télécharge les autres formats.
-const lienFichierActu = (a, url) => {
+const lienFichierActu = (a) => {
   const nom = a.media_path.startsWith('data:') ? '' : a.media_path.split('/').pop();
   const pdf = /\.pdf$/i.test(nom) || a.media_path.startsWith('data:application/pdf');
   const libelle = `${pdf ? 'Ouvrir le PDF' : 'Télécharger le fichier'}${nom ? ` : ${esc(nom)}` : ' joint'}`;
-  return `<p><a class="btn petit secondaire" data-chemin="${esc(a.media_path)}"${url ? ` href="${esc(url)}"` : ''} target="_blank" rel="noopener noreferrer">${libelle}</a></p>`;
+  return `<p><a class="btn petit secondaire" data-chemin="${esc(a.media_path)}" target="_blank" rel="noopener noreferrer">${libelle}</a></p>`;
 };
 
-async function listeActus(items) {
-  const images = await Promise.all(items.map((a) => etat.api.urlMedia(a.media_path)));
-  return items.map((a, i) => `
+// Les cartes s’affichent tout de suite ; les photos et les liens de fichiers arrivent ensuite (reessayerPhotos, après l’affichage).
+function listeActus(items) {
+  return items.map((a) => `
     <article class="carte">
-      ${a.media_path && estPhoto(a.media_path) ? imageActu(a, images[i]) : ''}
+      ${a.media_path && estPhoto(a.media_path) ? imageActu(a) : ''}
       <div class="meta">${a.date_evenement ? `Le ${esc(dateHeure(a.date_evenement))}` : ''}${a.lieu ? ` · ${esc(a.lieu)}` : ''}${a.publie ? '' : ' <span class="badge">Brouillon</span>'}</div>
       <h2>${esc(a.titre)}</h2>
       ${a.texte ? `<p>${paragraphe(a.texte)}</p>` : ''}
-      ${a.media_path && !estPhoto(a.media_path) ? lienFichierActu(a, images[i]) : ''}
+      ${a.media_path && !estPhoto(a.media_path) ? lienFichierActu(a) : ''}
     </article>`).join('');
 }
 
@@ -4001,6 +4015,7 @@ document.addEventListener('click', async (ev) => {
         break;
       case 'deconnexion':
         await etat.api.deconnexion();
+        await effacerPhotos();
         Object.assign(etat, { membre: null, ecran: 'connexion', onglet: 'actus', affiche: false, edition: null, filtre: '', ouvertes: new Set(), vuAvant: { reponses: null, questions: null }, dispo: null, conge: null, congesOnglet: null, congeCache: null });
         dernierAvis = '';
         await rendre();
